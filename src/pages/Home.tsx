@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { DAY_LABEL, exercisesFor, getExercise } from '../domain/catalog.ts'
-import { toDay, weekStart } from '../domain/dates.ts'
+import { useNavigate } from 'react-router-dom'
+import { DAY_LABEL, EXERCISES, getExercise } from '../domain/catalog.ts'
+import { addDays, toDay, weekStart } from '../domain/dates.ts'
 import { CONFIG } from '../domain/config.ts'
 import { buildPlan, nextTest } from '../engine/planner.ts'
 import { nextWorkout, weekView } from '../engine/schedule.ts'
@@ -10,11 +10,12 @@ import { reminders } from '../app/ops.ts'
 import { discardWorkout, dispatch, startWorkout } from '../app/workoutController.ts'
 import { useData } from '../app/store.ts'
 import { unlockAudio } from '../services/audio.ts'
-import { bandOf, count, EXS, fmtRelative, fmtShort, minutes, SETS, WORKOUTS } from '../ui/format.ts'
-import { Row, Section, Swatch } from '../ui/components/common.tsx'
-import { IconCheck, IconPlay, IconTarget, IconDownload } from '../ui/icons.tsx'
+import { bandOf, count, EXS, fmtRelative, minutes, SETS, testTitle, WORKOUTS } from '../ui/format.ts'
+import { Row, Swatch } from '../ui/components/common.tsx'
+import { IconAlert, IconCheck, IconDownload, IconPlay, IconTarget } from '../ui/icons.tsx'
 
 const WD = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб']
+const STATUS = { done: 'виконано', missed: 'пропущено', planned: 'заплановано', rest: 'відпочинок' }
 
 export default function Home() {
   const data = useData()
@@ -26,9 +27,11 @@ export default function Home() {
   const short = buildPlan(data, next.type, 'short', planDate)
   const week = weekView(data, today)
   const done = data.history.filter((h) => h.type !== 'legacy' && h.date >= weekStart(today))
-  const calibrated = Object.keys(data.exercises).length
-  const missing = plan.excluded.map((x) => x.exerciseId)
-  const test = nextTest(data)
+  const calibrated = EXERCISES.filter((e) => data.exercises[e.id] && !data.exercises[e.id]!.needsRecalibration).length
+  const paused = EXERCISES.filter((e) => data.exercises[e.id]?.painHold)
+  const toCalibrate = EXERCISES.filter((e) => !data.exercises[e.id] || data.exercises[e.id]!.needsRecalibration)
+  const missing = plan.excluded.filter((x) => x.code !== 'PAIN_PAUSED').map((x) => x.exerciseId)
+  const test = nextTest(data, today)
   const remind = reminders(data, today)
   const active = data.active
   const [confirmDrop, setConfirmDrop] = useState(false)
@@ -53,27 +56,29 @@ export default function Home() {
       </section>
     )
   } else if (!plan.items.length) {
-    const first = missing[0] ?? exercisesFor(next.type)[0].id
+    const first = missing[0]
+    const onlyPain = !first && plan.excluded.length > 0
     hero = (
       <section className="hero" aria-label="Калібрування">
         <p className="t-label">{next.todayStatus === 'done' ? `Сьогодні виконано. Далі — ${DAY_LABEL[next.type].toLowerCase()}` : calibrated ? DAY_LABEL[next.type] : 'Перший крок'}</p>
-        <h2 className="t-display">{calibrated ? 'Потрібне калібрування' : 'Визначимо твій рівень'}</h2>
+        <h2 className="t-display">{onlyPain ? 'Вправи на паузі' : calibrated ? 'Потрібне калібрування' : 'Визначимо твій рівень'}</h2>
         <p className="hero-meta">
-          Програма рахується з твоїх результатів. Можна калібрувати по кілька вправ і повернутись пізніше.
-          {!data.bands.length && ' Спершу додай свої резинки; вправи з власною вагою доступні й без них.'}
+          {onlyPain ? 'Усі вправи цієї групи призупинені через біль. Поверни вправу, лише коли будеш готовий.'
+            : `Відкалібровано ${calibrated} з ${EXERCISES.length}. Можна по кілька вправ — решту іншого дня.`}
+          {!onlyPain && !data.bands.length && ' Спершу додай свої резинки; вправи з власною вагою доступні й без них.'}
         </p>
-        {!data.bands.length
-          ? <>
-              <button className="btn lime full xl" onClick={() => nav('/bands/new')}>Додати резинку</button>
-              <button className="btn ghost full" style={{ marginTop: 'var(--s3)' }} onClick={() => nav('/calibrate')}>Калібрувати без резинок</button>
-            </>
-          : <button className="btn lime full xl" onClick={() => nav(calibrated ? `/calibrate/${first}` : '/calibrate')}><IconTarget />{calibrated ? `Відкалібрувати: ${getExercise(first).name}` : 'Почати калібрування'}</button>}
+        {onlyPain ? <button className="btn lime full xl" onClick={() => nav(`/exercise/${plan.excluded[0].exerciseId}`)}>Переглянути</button>
+          : !data.bands.length
+            ? <>
+                <button className="btn lime full xl" onClick={() => nav('/bands/new')}>Додати резинку</button>
+                <button className="btn text full" style={{ marginTop: 'var(--s2)' }} onClick={() => nav('/calibrate')}>Калібрувати без резинок</button>
+              </>
+            : <button className="btn lime full xl" onClick={() => nav(calibrated ? `/calibrate/${first}` : '/calibrate')}><IconTarget />{calibrated && first ? `Далі: ${getExercise(first).name}` : 'Почати калібрування'}</button>}
       </section>
     )
   } else {
-    const isToday = next.todayStatus === 'train'
-    const when = next.todayStatus === 'done' ? `Сьогодні виконано. Наступне — ${fmtRelative(next.date)}`
-      : next.todayStatus === 'rest' ? `Сьогодні відновлення. За графіком — ${fmtRelative(next.date)}`
+    const when = next.todayStatus === 'done' ? `Сьогодні виконано · наступне ${fmtRelative(next.date)}`
+      : next.todayStatus === 'rest' ? `Сьогодні відпочинок · за графіком ${fmtRelative(next.date)}`
       : next.kind === 'carry-over' ? 'Перенесено з пропущеного дня' : 'Сьогодні за графіком'
     hero = (
       <section className="hero" aria-label="Наступне тренування">
@@ -84,51 +89,54 @@ export default function Home() {
           {bandIds.map((id) => <span key={id} className="chip"><Swatch color={bandOf(data, id)?.color ?? null} />{bandOf(data, id)?.name}</span>)}
           {bodyweightToo && <span className="chip">Власна вага</span>}
         </div>
-        <button className={`btn full xl ${isToday ? 'lime' : 'outline'}`} onClick={() => start('full')}><IconPlay />{isToday ? 'Почати тренування' : 'Тренуватися зараз'}</button>
+        <button className="btn lime full xl" onClick={() => start('full')}><IconPlay />{next.todayStatus === 'train' ? 'Почати тренування' : 'Тренуватися зараз'}</button>
         {short.estimatedSec > 0 && short.estimatedSec < plan.estimatedSec - 180 && (
-          <button className="btn ghost full" style={{ marginTop: 'var(--s3)' }} onClick={() => start('short')}>Мало часу: ≈{minutes(short.estimatedSec)} хв</button>
+          <button className="btn text full" style={{ marginTop: 'var(--s1)' }} onClick={() => start('short')}>Мало часу: скорочене ≈{minutes(short.estimatedSec)} хв</button>
         )}
       </section>
     )
   }
 
+  const soon = test && (test.kind !== 'monthly' || test.date <= addDays(today, 7))
   return (
-    <div className="page">
+    <div className="page home">
       <header className="head">
-        <div className="grow">
-          <div className="t-label">{new Date().toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
-          <h1 className="t-title" style={{ marginTop: 'var(--s2)' }}>Sport</h1>
-        </div>
+        <div className="t-label grow">{new Date().toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
       </header>
 
       {hero}
 
-      <Section title="Тиждень" action={<span className="t-cap num">{count(done.length, WORKOUTS)}</span>}>
-        <div className="card week" role="list">
-          {week.map((d) => (
-            <div key={d.date} role="listitem" className={`day ${d.status} ${d.isToday ? 'today' : ''}`}
-              aria-label={`${WD[new Date(d.date + 'T12:00').getDay()]}: ${{ done: 'виконано', missed: 'пропущено', planned: 'заплановано', rest: 'відпочинок' }[d.status]}`}>
-              <span>{WD[new Date(d.date + 'T12:00').getDay()]}</span>
-              <span className="dot">{d.status === 'done' ? <IconCheck size={18} /> : d.type ? (d.type === 'upper' ? 'В' : 'Н') : d.status === 'missed' ? '–' : ''}</span>
-            </div>
-          ))}
+      <section className="card week" aria-label={`Цей тиждень: ${count(done.length, WORKOUTS)}`}>
+        <div role="list" className="week-days">
+          {week.map((d) => {
+            const wd = WD[new Date(d.date + 'T12:00').getDay()]
+            return (
+              <div key={d.date} role="listitem" className={`day ${d.status} ${d.isToday ? 'today' : ''}`}
+                aria-label={`${wd}: ${STATUS[d.status]}${d.type ? `, ${DAY_LABEL[d.type].toLowerCase()}` : ''}`}>
+                <span>{wd}</span>
+                <span className="dot">{d.status === 'done' ? <IconCheck size={16} /> : d.type ? (d.type === 'upper' ? 'В' : 'Н') : d.status === 'missed' ? '–' : ''}</span>
+              </div>
+            )
+          })}
         </div>
-        <p className="t-cap" style={{ marginTop: 'var(--s2)' }}>В — верх тіла, Н — низ тіла.</p>
-      </Section>
+      </section>
 
-      <div className="card flush list" style={{ marginTop: 'var(--s4)' }}>
-        {missing.length > 0 && plan.items.length > 0 && !active && (
-          <Row to={`/calibrate/${missing[0]}`} icon={<span className="tile"><IconTarget size={22} /></span>}
-            title={`Без калібрування: ${count(missing.length, EXS)}`} sub={missing.map((id) => getExercise(id).name).join(', ')} />
+      <div className="card flush list" style={{ marginTop: 'var(--s3)' }}>
+        {paused.length > 0 && (
+          <Row to={`/exercise/${paused[0].id}`} icon={<span className="tile warn-tile"><IconAlert size={20} /></span>}
+            title={`На паузі через біль: ${count(paused.length, EXS)}`} sub={paused.map((e) => e.name).join(', ')} />
         )}
-        {test && (
-          <Row to={`/exercise/${test.exerciseId}`} icon={<span className="tile"><IconTarget size={22} /></span>}
-            title={`Контрольний тест: ${getExercise(test.exerciseId).name}`}
-            sub={test.pending ? 'у найближчому тренуванні цієї групи' : test.date <= today ? 'вже час' : fmtShort(test.date)} />
+        {!active && toCalibrate.length > 0 && plan.items.length > 0 && (
+          <Row to={`/calibrate/${(toCalibrate.find((e) => e.day === next.type) ?? toCalibrate[0]).id}`} icon={<span className="tile"><IconTarget size={20} /></span>}
+            title={`Калібрування: ${calibrated} з ${EXERCISES.length}`} sub="Продовжити, коли зручно" />
         )}
-        {remind.backup && <Row to="/settings#backup" icon={<span className="tile"><IconDownload size={22} /></span>} title="Зроби резервну копію" sub="Дані є лише в цьому браузері" />}
+        {soon && test && (
+          <Row to={`/exercise/${test.exerciseId}`} icon={<span className="tile"><IconTarget size={20} /></span>}
+            title={testTitle(test.kind, test.load, data.exercises[test.exerciseId]?.load)}
+            sub={`${getExercise(test.exerciseId).name} · ${test.date <= today ? 'у найближчому тренуванні цієї групи' : fmtRelative(test.date)}`} />
+        )}
+        {remind.backup && <Row to="/settings#backup" icon={<span className="tile"><IconDownload size={20} /></span>} title="Зроби резервну копію" />}
       </div>
-      {!data.bands.length && calibrated > 0 && <p className="t-cap" style={{ marginTop: 'var(--s3)' }}><Link to="/bands/new" className="link">Додати резинку</Link></p>}
     </div>
   )
 }

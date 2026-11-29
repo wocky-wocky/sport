@@ -84,6 +84,10 @@ function Detail({ data, h }: { data: AppData; h: HistoryEntry }) {
   )
 }
 
+function Values({ points, unit }: { points: { date: string; value: number; valid: boolean }[]; unit: string }) {
+  return <p className="values num">{points.slice(-4).reverse().map((p) => <span key={p.date}>{fmtShort(p.date)}: <b>{p.value}{unit}</b>{p.valid ? '' : ' (не в залік)'}</span>)}</p>
+}
+
 function ByExercise({ data }: { data: AppData }) {
   const withData = EXERCISES.filter((e) => data.calibrations.some((c) => c.exerciseId === e.id) || data.history.some((h) => h.sets.some((s) => s.exerciseId === e.id)))
   const [pick, setPick] = useState<string>('')
@@ -91,34 +95,39 @@ function ByExercise({ data }: { data: AppData }) {
   if (!ex) return <p className="t-body muted" style={{ marginTop: 'var(--s4)' }}>Графіки з’являться після калібрування чи тренування.</p>
   const series = exerciseSeries(data, ex.id)
   const loads = loadHistory(data, ex.id)
-  const decisions = data.decisions.filter((d) => d.exerciseId === ex.id).reverse().slice(0, 12)
+  const decisions = data.decisions.filter((d) => d.exerciseId === ex.id).reverse().slice(0, 8)
   const legacy = data.legacy?.maxes ?? []
+  const hold = ex.metric === 'seconds'
+  const unit = hold ? 'с' : ''
   return (
     <>
       <label className="field" style={{ marginTop: 'var(--s4)' }}>Вправа
         <select value={ex.id} onChange={(e) => setPick(e.target.value)}>{withData.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select>
       </label>
-      <p className="t-cap">Кожен графік — одне навантаження. Різні резинки не порівнюються напряму.</p>
-      {series.map((r) => (
-        <div key={r.key} className="card" style={{ marginTop: 'var(--s3)' }}>
-          <p className="item-title">{loadLabel(data, ex, r.load)}</p>
-          <p className="item-sub">Рекорд: {fmtValue(r.best, ex.metric)}, {fmtShort(r.bestDate)}</p>
-          {([['test', 'Тести'], ['work', ex.metric === 'seconds' ? 'Найдовше утримання в тренуванні' : 'Найкращий робочий підхід']] as const).map(([kind, label]) => {
-            const points = r.points.filter((p) => p.kind === kind)
-            return points.length > 0 && (
-              <div key={kind}>
-                <p className="t-label" style={{ marginTop: 'var(--s3)' }}>{label}</p>
-                <Chart points={points} unit={ex.metric === 'seconds' ? 'с' : ''} label={label} />
-              </div>
-            )
-          })}
-        </div>
-      ))}
-      {loads.length > 0 && <Section title="Зміни навантаження"><div className="card flush list">
+      <p className="t-cap" style={{ marginTop: 'var(--s2)' }}>Кожна картка — одна резинка й спосіб кріплення. Результати між картками не порівнюються.</p>
+      {([['tests', 'Контрольні максимуми'], ['work', hold ? 'Тривалість утримання в тренуваннях' : 'Робочі повторення']] as const).map(([kind, title]) => {
+        const shown = series.filter((r) => r[kind].length)
+        return shown.length > 0 && (
+          <Section key={kind} title={title}>
+            {shown.map((r) => {
+              const record = kind === 'tests' ? r.testBest : r.workBest
+              return (
+                <div key={r.key} className="card chartcard">
+                  <p className="item-title">{loadLabel(data, ex, r.load)}</p>
+                  <p className="item-sub num">{record ? `${kind === 'tests' ? 'Максимум' : 'Рекорд'}: ${fmtValue(record.value, ex.metric)}, ${fmtShort(record.date)}` : 'Залікових результатів ще нема'}</p>
+                  <Chart points={r[kind]} unit={unit} label={title} />
+                  <Values points={r[kind]} unit={unit && ` ${unit}`} />
+                </div>
+              )
+            })}
+          </Section>
+        )
+      })}
+      {loads.length > 0 && <Section title="Зміни резинок і варіантів"><div className="card flush list">
         {[...loads].reverse().map((l, i) => <Row key={`${l.date}${i}`} title={loadLabel(data, ex, l.load)} sub={`з ${fmtDate(l.date)}`} />)}
       </div></Section>}
       {decisions.length > 0 && <Section title="Рішення алгоритму"><div className="card flush list">
-        {decisions.map((d) => <Row key={d.id} title={<span className="why">{d.text}</span>} sub={`${fmtDate(d.date)}${d.detail ? ` · ${d.detail}` : ''} · ${d.code}`} />)}
+        {decisions.map((d) => <Row key={d.id} title={<span className="why">{d.text}</span>} sub={`${fmtDate(d.date)}${d.detail ? ` · ${d.detail}` : ''}`} />)}
       </div></Section>}
       {legacy.length > 0 && <Section title="Максимуми з попередньої версії"><div className="card flush list">
         {legacy.map((m) => <Row key={m.exerciseId} title={exName(m.exerciseId)} sub={fmtDate(m.date)} right={<span className="chip num">{m.value}</span>} />)}

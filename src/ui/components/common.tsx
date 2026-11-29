@@ -71,23 +71,23 @@ export function useArm(screen: string) {
   return (e: MouseEvent) => { if (performance.now() - shown.current.at < 450) { e.stopPropagation(); e.preventDefault() } }
 }
 
-/** Велике число з кнопками − / + і прямим введенням (тап по числу). */
+/** Велике число з кнопками − / + і прямим введенням. `null` — результат ще не введено. */
 export function Stepper({ value, onChange, unit, step = 1, min = 0, max = 999 }: {
-  value: number; onChange: (v: number) => void; unit: string; step?: number; min?: number; max?: number
+  value: number | null; onChange: (v: number) => void; unit: string; step?: number; min?: number; max?: number
 }) {
   const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(v)))
   const [draft, setDraft] = useState<string | null>(null)
   return (
     <div className="stepper">
-      <button className="step-btn alt" aria-label={`Менше на ${step}`} onClick={() => onChange(clamp(value - step))}><IconMinus size={28} /></button>
+      <button type="button" className="step-btn alt" disabled={value == null} aria-label={`Менше на ${step}`} onClick={() => onChange(clamp((value ?? 0) - step))}><IconMinus size={28} /></button>
       <label className="step-val">
-        <input inputMode="numeric" pattern="[0-9]*" aria-label={`Значення, ${unit}`} value={draft ?? String(value)}
-          onFocus={(e) => { setDraft(String(value)); const el = e.target; requestAnimationFrame(() => el.select()) }}
+        <input inputMode="numeric" pattern="[0-9]*" aria-label={`Значення, ${unit}`} placeholder="—" value={draft ?? (value == null ? '' : String(value))}
+          onFocus={(e) => { setDraft(value == null ? '' : String(value)); const el = e.target; requestAnimationFrame(() => el.select()) }}
           onChange={(e) => { const t = e.target.value.replace(/\D/g, '').slice(0, 3); setDraft(t); if (t) onChange(clamp(Number(t))) }}
           onBlur={() => setDraft(null)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
         <span>{unit}</span>
       </label>
-      <button className="step-btn alt" aria-label={`Більше на ${step}`} onClick={() => onChange(clamp(value + step))}><IconPlus size={28} /></button>
+      <button type="button" className="step-btn alt" aria-label={`Більше на ${step}`} onClick={() => onChange(clamp((value ?? 0) + step))}><IconPlus size={28} /></button>
     </div>
   )
 }

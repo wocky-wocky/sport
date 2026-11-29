@@ -1,6 +1,7 @@
 /** Завершення тренування: історія, калібрування з тестів, прогресія. Повторний виклик нічого не дублює. */
 import type { ActiveWorkout, AppData, CalibrationRecord, ExerciseId, ExerciseState, HistoryEntry } from '../domain/types.ts'
-import { toDay } from '../domain/dates.ts'
+import { addDays, toDay } from '../domain/dates.ts'
+import { CONFIG } from '../domain/config.ts'
 import { loadKey } from '../domain/load.ts'
 import { applyCalibration, makeDecision } from '../engine/calibration.ts'
 import { progressExercise } from '../engine/progression.ts'
@@ -22,14 +23,20 @@ function applyOutcome(data: AppData, entry: HistoryEntry, at: string): AppData {
     const state = next.exercises[id]
     if (item.kind === 'test' && !feedback.pain) {
       if (!sets.length) {
-        next = { ...next, decisions: [...next.decisions, makeDecision({ id: entry.id, at, date: entry.date, exerciseId: id, workoutId: entry.id }, 'SKIPPED_HOLD')] }
+        if (!state) return
+        next = {
+          ...next,
+          exercises: { ...next.exercises, [id]: { ...state, testPostponedUntil: addDays(entry.date, CONFIG.monthly.postponeDays) } },
+          decisions: [...next.decisions, makeDecision({ id: entry.id, at, date: entry.date, exerciseId: id, workoutId: entry.id }, 'TEST_SKIPPED')],
+        }
         return
       }
       const degraded = feedback.technique === 'degraded'
       const record: CalibrationRecord = {
         id: `${entry.id}:test:${id}`, exerciseId: id, load: item.load, at, date: entry.date, value: sets[0].value, metric: sets[0].metric,
-        testType: item.testType === 'lighter' ? 'max' : item.testType!,
-        conditions: { fullRom: !degraded, controlledTempo: !degraded, rested: true },
+        testType: item.testType === 'lighter' ? 'max' : item.testType === 'return' ? 'monthly' : item.testType!,
+        // повідомлена втома робить тест непридатним для підвищення
+        conditions: { fullRom: !degraded, controlledTempo: !degraded, rested: entry.wellbeing !== 'tired' },
         technique: degraded ? 'degraded' : 'good', notes: '', workoutId: entry.id,
       }
       next = applyCalibration(next, record)
@@ -37,8 +44,9 @@ function applyOutcome(data: AppData, entry: HistoryEntry, at: string): AppData {
       return
     }
     if (!state) return
-    // вправу перекалібрували, поки тренування чекало: старі підходи не рухають нову програму
-    if (loadKey(state.load) !== loadKey(item.load)) {
+    // вправу перекалібрували, поки тренування чекало: старі підходи не рухають нову програму.
+    // Біль реєструється завжди, зокрема під час тесту іншого навантаження.
+    if (!feedback.pain && loadKey(state.load) !== loadKey(item.load)) {
       next = { ...next, decisions: [...next.decisions, makeDecision({ id: entry.id, at, date: entry.date, exerciseId: id, workoutId: entry.id }, 'NOT_ENOUGH_DATA')] }
       return
     }
@@ -52,13 +60,28 @@ function applyOutcome(data: AppData, entry: HistoryEntry, at: string): AppData {
   return { ...next, history: [...next.history, done] }
 }
 
+/** Порожнє тренування не записується, але пропущений тест не повинен повертатись щоразу. */
+function postponeSkippedTests(data: AppData, w: ActiveWorkout): AppData {
+  const date = toDay(w.startedAt)
+  const at = new Date(w.finishedAt ?? w.startedAt).toISOString()
+  return w.plan.items.reduce((d, item) => {
+    const state = d.exercises[item.exerciseId]
+    if (item.kind !== 'test' || !state || !w.feedback[item.exerciseId]?.skipped) return d
+    return {
+      ...d,
+      exercises: { ...d.exercises, [item.exerciseId]: { ...state, testPostponedUntil: addDays(date, CONFIG.monthly.postponeDays) } },
+      decisions: [...d.decisions, makeDecision({ id: w.id, at, date, exerciseId: item.exerciseId, workoutId: w.id }, 'TEST_SKIPPED')],
+    }
+  }, data)
+}
+
 export function finalizeWorkout(data: AppData): AppData {
   const w: ActiveWorkout | null = data.active
   if (!w || w.phase !== 'completed') return data
   const cleared: AppData = { ...data, active: null }
   if (data.history.some((h) => h.id === w.id)) return cleared
   // нічого не виконано і болю не було — нема чого записувати
-  if (!w.results.length && !Object.values(w.feedback).some((f) => f?.pain)) return cleared
+  if (!w.results.length && !Object.values(w.feedback).some((f) => f?.pain)) return postponeSkippedTests(cleared, w)
   const end = w.finishedAt ?? w.startedAt
   const planned = plannedSets(w.plan)
   const entry: HistoryEntry = {

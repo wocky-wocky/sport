@@ -1,7 +1,7 @@
 import type { AppData, Settings } from '../domain/types.ts'
 import { CONFIG } from '../domain/config.ts'
 
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 
 export const defaultSettings = (): Settings => ({
   trainingDays: [...CONFIG.schedule.trainingDays], sound: true, volume: 0.7, vibration: true, wakeLock: true,

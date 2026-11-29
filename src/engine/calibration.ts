@@ -2,7 +2,8 @@
 import type { AppData, CalibrationRecord, Decision, Exercise, ExerciseState, ReasonCode, Technique, TestType } from '../domain/types.ts'
 import { CONFIG } from '../domain/config.ts'
 import { getExercise } from '../domain/catalog.ts'
-import { loadKey, stepLoad } from '../domain/load.ts'
+import { isHarder, loadKey, stepLoad } from '../domain/load.ts'
+import { addDays } from '../domain/dates.ts'
 import { reason } from './reasons.ts'
 
 const C = CONFIG.calibration
@@ -35,28 +36,50 @@ export function makeDecision(r: CalibrationRecord | { id: string; at: string; da
 
 const fmt = (t: number[]) => t.join(' / ')
 
+/** Чи можна довіряти тесту настільки, щоб підвищити навантаження. */
+export const isSuitableTest = (r: Pick<CalibrationRecord, 'technique' | 'conditions'>) =>
+  r.technique === 'good' && r.conditions.fullRom && r.conditions.controlledTempo && r.conditions.rested
+
+/** Порожні поля адаптивного стану (нове калібрування або міграція). */
+export const freshProgress = () => ({
+  successStreak: 0, rampFactor: null, heavierBlockedUntil: null, recalibrationAdvised: false, needsRecalibration: false,
+}) satisfies Partial<ExerciseState>
+
 /**
  * Застосувати запис калібрування: зберегти його та перерахувати стан вправи.
- * Тест важчого навантаження змінює резинку лише тоді, коли результат вкладається в діапазон.
+ * Важче навантаження приймається лише після придатного тесту з достатнім результатом;
+ * тест у непридатних умовах ніколи не підвищує навантаження.
  */
 export function applyCalibration(data: AppData, record: CalibrationRecord): AppData {
   if (data.calibrations.some((c) => c.id === record.id)) return data
   const ex = getExercise(record.exerciseId)
   const prev = data.exercises[ex.id]
   const calc = workingTargets(ex, record.value, record.testType, record.technique)
+  const suitable = isSuitableTest(record)
   const calibrations = [...data.calibrations, record]
   const decisions: Decision[] = []
   const done = (state: ExerciseState): AppData => ({
     ...data, calibrations, exercises: { ...data.exercises, [ex.id]: state }, decisions: [...data.decisions, ...decisions],
   })
+  const say = (code: ReasonCode, detail = '') => decisions.push(makeDecision(record, code, detail))
 
-  const changesLoad = prev && loadKey(prev.load) !== loadKey(record.load)
+  const changesLoad = !!prev && loadKey(prev.load) !== loadKey(record.load)
+  const goingUp = changesLoad && (record.testType === 'heavier' || isHarder(ex, prev.load, record.load, data.bands))
 
-  // Невдалий тест важчого навантаження: поточна програма лишається.
-  if (record.testType === 'heavier' && prev && changesLoad && calc.fit === 'too-hard') {
-    decisions.push(makeDecision(record, 'HEAVIER_REJECTED', `результат ${record.value}, потрібна ціль від ${ex.range[0]}`))
-    // дату контрольного тесту поточного навантаження не зсуваємо
-    return done({ ...prev, pendingTest: null, topStreak: 0 })
+  // Невдалий або непридатний тест важчого: програма лишається, повтор — не раніше ніж за кілька тижнів.
+  if (prev && goingUp && (!suitable || calc.fit === 'too-hard')) {
+    say(suitable ? 'HEAVIER_REJECTED' : 'HEAVIER_REJECTED_CONDITIONS', suitable ? `результат ${record.value}, потрібна ціль від ${ex.range[0]}` : '')
+    // дату місячного тесту поточного навантаження не зсуваємо
+    return done({ ...prev, pendingTest: null, topStreak: 0, heavierBlockedUntil: addDays(record.date, CONFIG.progression.heavierRetryDays) })
+  }
+
+  // Повторний тест того самого навантаження в непридатних умовах нічого не підвищує.
+  if (prev && !changesLoad && !suitable) {
+    const formBroke = record.technique === 'degraded' || !record.conditions.fullRom || !record.conditions.controlledTempo
+    // втома сама по собі не привід і знижувати; порушена техніка — привід
+    const targets = formBroke ? prev.targets.map((t, i) => Math.min(t, calc.targets[i] ?? t)) : [...prev.targets]
+    say('TEST_CONDITIONS_NO_INCREASE', `ціль ${fmt(targets)}`)
+    return done({ ...prev, targets, successStreak: 0, topStreak: 0, testPostponedUntil: addDays(record.date, CONFIG.monthly.postponeDays) })
   }
 
   let targets = calc.targets
@@ -67,18 +90,22 @@ export function applyCalibration(data: AppData, record: CalibrationRecord): AppD
   }
 
   let code: ReasonCode = 'CALIBRATED'
-  if (record.testType === 'heavier' && changesLoad) code = calc.fit === 'too-hard' ? 'CALIBRATION_TOO_HARD' : 'HEAVIER_ACCEPTED'
+  if (goingUp) code = 'HEAVIER_ACCEPTED'
   else if (record.testType === 'monthly') code = 'MONTHLY_RECALIBRATED'
-  else if (changesLoad && prev?.pendingTest?.reason === 'lighter') code = 'LIGHTER_ACCEPTED'
-  decisions.push(makeDecision(record, code, `ціль ${fmt(targets)}`))
+  else if (changesLoad && prev.pendingTest?.reason === 'lighter') code = 'LIGHTER_ACCEPTED'
+  say(code, `ціль ${fmt(targets)}`)
 
   let pendingTest: ExerciseState['pendingTest'] = null
   if (calc.fit === 'too-easy') {
-    const next = stepLoad(ex, record.load, data.bands, 'heavier')
+    // щойно спустилися з важчого — не пропонуємо одразу повертатися
+    const cameDown = changesLoad && !goingUp
+    const next = suitable && !cameDown ? stepLoad(ex, record.load, data.bands, 'heavier') : null
     if (next) pendingTest = { load: next, reason: 'heavier' }
-    decisions.push(makeDecision(record, next ? 'CALIBRATION_TOO_EASY' : 'NO_HEAVIER_AVAILABLE'))
+    say(next ? 'CALIBRATION_TOO_EASY' : suitable && !cameDown ? 'NO_HEAVIER_AVAILABLE' : 'TARGET_AT_TOP')
   } else if (calc.fit === 'too-hard') {
-    decisions.push(makeDecision(record, 'CALIBRATION_TOO_HARD', `ціль нижча за ${ex.range[0]}`))
+    say('CALIBRATION_TOO_HARD', `ціль нижча за ${ex.range[0]}`)
+    const easier = stepLoad(ex, record.load, data.bands, 'lighter')
+    if (easier) { pendingTest = { load: easier, reason: 'lighter' }; say('LIGHTER_SUGGESTED') }
   }
 
   return done({
@@ -97,5 +124,8 @@ export function applyCalibration(data: AppData, record: CalibrationRecord): AppD
     painHold: false,
     pendingTest,
     testPostponedUntil: null,
+    ...freshProgress(),
+    // пауза перед важчим зберігається, доки перехід угору не відбувся
+    heavierBlockedUntil: goingUp ? null : prev?.heavierBlockedUntil ?? null,
   })
 }

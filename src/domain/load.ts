@@ -5,15 +5,17 @@ export const loadKey = (l: Load) => `${l.variantId}|${l.bandId ?? 'bw'}|${l.setu
 
 export const variantOf = (ex: Exercise, id: string) => ex.variants.find((v) => v.id === id)
 
+export const isUsableBand = (b: Band) => b.status === 'available' && b.condition !== 'damaged'
+
 /** Чи можна виконати вправу з цим навантаженням зараз. */
 export function isLoadAvailable(ex: Exercise, load: Load, bands: Band[]) {
   const v = variantOf(ex, load.variantId)
   if (!v) return false
   if (!v.usesBand) return true
-  return bands.some((b) => b.id === load.bandId && b.status === 'available')
+  return bands.some((b) => b.id === load.bandId && isUsableBand(b))
 }
 
-const usable = (bands: Band[]) => bands.filter((b) => b.status === 'available')
+const usable = (bands: Band[]) => bands.filter(isUsableBand)
 
 /**
  * Наступний щабель складності: спочатку важча резинка (той самий варіант і спосіб),
@@ -26,7 +28,7 @@ export function stepLoad(ex: Exercise, load: Load, bands: Band[], dir: 'heavier'
   if (v.usesBand) {
     // індекс у повному списку: поточна резинка могла стати недоступною
     for (let i = bands.findIndex((b) => b.id === load.bandId) + step; i >= 0 && i < bands.length; i += step) {
-      if (bands[i].status === 'available') return { ...load, bandId: bands[i].id }
+      if (isUsableBand(bands[i])) return { ...load, bandId: bands[i].id }
     }
   }
   const list = usable(bands)

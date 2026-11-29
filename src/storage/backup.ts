@@ -3,7 +3,7 @@ import type { AppData } from '../domain/types.ts'
 import type { Backend } from './backend.ts'
 import { SCHEMA_VERSION } from './schema.ts'
 import { validateData } from './validate.ts'
-import { isV1, migrateV1 } from './migrate.ts'
+import { isV1, migrateV1, upgrade } from './migrate.ts'
 
 export interface Backup {
   format: 'sport-backup'
@@ -47,7 +47,7 @@ export function parseBackup(text: string): Parsed {
   const b = raw as Partial<Backup> | null
   if (!b || b.format !== 'sport-backup') return { ok: false, error: 'Це не резервна копія Sport.' }
   if (typeof b.version !== 'number' || b.version > SCHEMA_VERSION) return { ok: false, error: 'Копію створено новішою версією застосунку. Спершу онови застосунок.' }
-  const checked = validateData(b.data)
+  const checked = validateData(upgrade(b.data))
   if (!checked.ok) return { ok: false, error: `Дані пошкоджені: ${checked.errors.slice(0, 3).join('; ')}` }
   const photos = Array.isArray(b.photos) ? b.photos : []
   if (photos.some((p) => !p || typeof p.id !== 'string' || typeof p.base64 !== 'string' || !/^image\/(jpeg|png|webp)$/.test(p.type))) {

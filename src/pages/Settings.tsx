@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import type { Settings as S } from '../domain/types.ts'
 import { toDay } from '../domain/dates.ts'
+import type { Cue } from '../workout/cues.ts'
 import { EXERCISES } from '../domain/catalog.ts'
-import { buildBackup, parseBackup, restorePhotos, type Parsed } from '../storage/backup.ts'
+import { buildBackup, parseBackup, photoIds, restorePhotos, type Parsed } from '../storage/backup.ts'
 import { repo, update, useData } from '../app/store.ts'
 import { audioSupported, playCue, unlockAudio, vibrationSupported } from '../services/audio.ts'
 import { wakeLockSupported } from '../services/wakeLock.ts'
@@ -11,6 +12,10 @@ import { count, fmtDate, WORKOUTS } from '../ui/format.ts'
 import { Header, Row, Section, Stepper, Toggle } from '../ui/components/common.tsx'
 import { IconDownload, IconTarget, IconUpload, IconDumbbell } from '../ui/icons.tsx'
 
+const CUES: [Cue, string][] = [
+  ['warmupDone', 'Кінець розминки'], ['tick', 'Останні секунди'], ['restDone', 'Кінець відпочинку'],
+  ['holdStart', 'Старт планки'], ['timedDone', 'Кінець планки'], ['workoutDone', 'Кінець тренування'],
+]
 const WD: [number, string][] = [[1, 'Пн'], [2, 'Вт'], [3, 'Ср'], [4, 'Чт'], [5, 'Пт'], [6, 'Сб'], [0, 'Нд']]
 
 export default function Settings() {
@@ -52,7 +57,11 @@ export default function Settings() {
           <Toggle label="Вібрація" hint={vibrationSupported() ? undefined : 'Цей браузер не вміє'} checked={s.vibration && vibrationSupported()} disabled={!vibrationSupported()} onChange={(v) => set({ vibration: v })} />
           <Toggle label="Не гасити екран" hint={wakeLockSupported() ? 'Під час тренування' : 'Недоступно тут (потрібні HTTPS і підтримка браузера)'} checked={s.wakeLock && wakeLockSupported()} disabled={!wakeLockSupported()} onChange={(v) => set({ wakeLock: v })} />
         </div>
-        <button className="btn ghost full" style={{ marginTop: 'var(--s3)' }} onClick={() => { unlockAudio(); setTimeout(() => playCue('workoutDone', s), 80) }}>Перевірити звук</button>
+        <p className="t-label" style={{ marginTop: 'var(--s4)' }}>Перевірити звук і вібрацію</p>
+        <div className="chips">
+          {CUES.map(([cue, label]) => <button key={cue} className="chip-btn" onClick={() => { unlockAudio(); setTimeout(() => playCue(cue, s), 80) }}>{label}</button>)}
+        </div>
+        <p className="t-cap" style={{ marginTop: 'var(--s2)' }}>У фоні чи з заблокованим екраном сигнали не гарантовані, особливо на iPhone.</p>
       </Section>
 
       <Section title="Таймери">
@@ -119,6 +128,7 @@ function Backup() {
     <Section title="Резервна копія">
       <p className="t-cap">Дані зберігаються лише в цьому браузері. Це не гарантовано назавжди: очищення даних сайту, брак місця чи видалення застосунку їх зітре. {space}</p>
       <p className="t-cap">{data.lastBackupAt ? `Остання копія: ${fmtDate(toDay(Date.parse(data.lastBackupAt)))}` : 'Копій ще не було.'}</p>
+      <p className="t-cap">Дані прив’язані до адреси сайту ({location.origin}). Інша адреса, зокрема перехід з http на https, — це окреме порожнє сховище: спершу зроби експорт тут, потім імпорт там.</p>
       <div className="card flush list"><Toggle label="Включати фотографії" checked={photos} onChange={setPhotos} /></div>
       <div className="row" style={{ marginTop: 'var(--s3)' }}>
         <button className="btn ghost grow" disabled={busy} onClick={() => void exportFile()}><IconDownload size={20} />Експорт</button>
@@ -129,6 +139,7 @@ function Backup() {
           <p className="item-title">Замінити всі поточні дані?</p>
           <p className="t-body">У файлі: {count(pending.summary.workouts, WORKOUTS)}, резинок {pending.summary.bands}, калібрувань {pending.summary.calibrations}, фото {pending.summary.photos}{pending.summary.exportedAt ? `. Створено ${fmtDate(toDay(Date.parse(pending.summary.exportedAt)))}` : ''}{pending.summary.legacy ? ' (копія попередньої версії)' : ''}.</p>
           <p className="t-cap">Зараз на пристрої: {count(data.history.length, WORKOUTS)}, резинок {data.bands.length}, калібрувань {data.calibrations.length}.{data.active ? ' Незавершене тренування буде замінено.' : ''}</p>
+          {pending.summary.photos < photoIds(pending.data).length && <p className="callout">У файлі бракує фото: {photoIds(pending.data).length - pending.summary.photos}. Фото, яких немає ні у файлі, ні на цьому пристрої, не відновляться.</p>}
           <button className="btn lime full" disabled={busy} onClick={() => void restore()}>Так, замінити</button>
           <button className="btn ghost full" onClick={() => setPending(null)}>Скасувати</button>
         </div>

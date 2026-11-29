@@ -37,7 +37,8 @@ const state = obj({
   exerciseId, load, calibrationId: str, startDate: day, lastCalibrationDate: day, targets: arr(count),
   successes: count, failStreak: count, topStreak: count, techniqueStreak: count, restBonusSec: count,
   lastPerformed: nullable(day), painHold: bool, pendingTest: nullable(obj({ load, reason: oneOf('heavier', 'lighter') })),
-  testPostponedUntil: nullable(day),
+  testPostponedUntil: nullable(day), successStreak: count, rampFactor: nullable(count), heavierBlockedUntil: nullable(day),
+  recalibrationAdvised: bool, needsRecalibration: bool,
 })
 const active = obj({
   id, plan: obj({ type: oneOf('upper', 'lower'), mode: oneOf('full', 'short'), warmupSec: count, items: arr(item) }),
@@ -56,7 +57,7 @@ const appData = obj({
     id, name: str, color: str, maker: str, lengthCm: nullable(count), lengthKind: oneOf('perimeter', 'half-loop', 'unknown'),
     widthMm: nullable(count), thicknessMm: nullable(count),
     resistance: nullable(obj({ min: nullable(count), max: nullable(count), unit: oneOf('kg', 'lb'), conditions: str })),
-    status: oneOf('available', 'unavailable', 'archived'), photoId: nullable(id), notes: str, createdAt: str,
+    status: oneOf('available', 'unavailable', 'archived'), condition: oneOf('unknown', 'good', 'worn', 'damaged'), photoId: nullable(id), notes: str, createdAt: str,
   })),
   calibrations: arr(obj({
     id, exerciseId, load, at: str, date: day, value: count, metric: oneOf('reps', 'seconds'),

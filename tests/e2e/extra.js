@@ -1,6 +1,6 @@
 // Другий сценарій: міграція v1, контрольні тести в UI, планка в калібруванні, заміри та фото.
 async (page) => {
-  const dir = '/home/wocky/projects/sport-adaptive-ux/docs/adaptive/screenshots'
+  const dir = '__OUT__/extra'
   const base = 'http://localhost:3221'
   const errors = []
   const onError = (e) => errors.push(e.message)
@@ -32,7 +32,8 @@ async (page) => {
   await btn('Запустити секундомір').click()
   await page.waitForTimeout(9200)
   await btn('Стоп').click()
-  const holdSeconds = Number(await page.getByRole('textbox', { name: /Значення/ }).inputValue())
+  const holdSeconds = Number((await page.getByText(/Секундомір:/).innerText()).match(/\d+/)[0])
+  const emptyAfterStopwatch = await page.getByRole('textbox', { name: /Значення/ }).inputValue()
   await page.getByRole('textbox', { name: /Значення/ }).fill('45')
   await tap('Показати результат'); await tap('Зберегти')
   await page.waitForTimeout(300)
@@ -66,20 +67,23 @@ async (page) => {
   await tap(/Почати зараз/)
   await page.waitForTimeout(3300); await shot('32-test-hold')
   await tap('Стоп')
+  const testInputEmpty = (await page.getByRole('textbox', { name: /Значення/ }).inputValue()) === ''
+  const saveBlocked = await btn('Введи результат').isDisabled()
   await page.getByRole('textbox', { name: /Значення/ }).fill('55')
-  await tap('Зберегти результат')
+  await tap(/Зберегти 55 с/)
   await btn('На головну').waitFor(); await shot('33-test-summary')
+  await tap('Пояснення та оцінки вправ')
   const testResult = await page.getByText(/Контрольний тест: програму оновлено/).count()
   // 4. заміри та фото
   await page.goto(base + '/#/progress?tab=body')
   await page.getByLabel('Талія, см').fill('90,5')
   await btn('Зберегти заміри').click()
-  await page.locator('input[accept="image/*"]').setInputFiles('/home/wocky/projects/sport-adaptive-ux/public/icon-192.png')
+  await page.locator('input[accept="image/*"]').setInputFiles('__REPO__/public/icon-192.png')
   await page.locator('.compare img').first().waitFor()
   await page.reload(); await page.locator('.compare img').first().waitFor()
   const body = { photos: await page.locator('.compare img').count(), chart: await page.locator('.chart').count() }
   await page.locator('.compare').scrollIntoViewIfNeeded(); await shot('34-photos')
   await page.goto(base + '/#/progress?tab=exercises'); await page.waitForTimeout(300); await shot('20-progress-exercises')
   page.off('pageerror', onError)
-  return { migrated, holdSeconds, postponed, testResult, body, errors }
+  return { migrated, holdSeconds, emptyAfterStopwatch, testInputEmpty, saveBlocked, postponed, testResult, body, errors }
 }

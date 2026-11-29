@@ -23,6 +23,14 @@ export const SETS: [string, string, string] = ['підхід', 'підходи',
 export const EXS: [string, string, string] = ['вправа', 'вправи', 'вправ']
 export const WORKOUTS: [string, string, string] = ['тренування', 'тренування', 'тренувань']
 
+/** Назва тесту: місячний, важчої чи легшої резинки (або варіанта), після перерви. */
+export function testTitle(kind: 'monthly' | 'heavier' | 'lighter' | 'return', load: Load, from?: Load) {
+  if (kind === 'monthly') return 'Місячний контрольний тест'
+  if (kind === 'return') return 'Контроль після перерви'
+  const band = !!load.bandId && (!from || from.variantId === load.variantId)
+  return `Тест ${kind === 'heavier' ? (band ? 'важчої резинки' : 'важчого варіанта') : band ? 'легшої резинки' : 'легшого варіанта'}`
+}
+
 export const bandOf = (data: AppData, id: string | null) => data.bands.find((b) => b.id === id)
 export const bandName = (data: AppData, id: string | null) =>
   id == null ? 'Власна вага' : bandOf(data, id)?.name ?? (id.startsWith('legacy-') ? `Стара: ${id.slice(7)}` : 'Видалена резинка')

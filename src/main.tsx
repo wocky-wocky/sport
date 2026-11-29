@@ -38,10 +38,21 @@ function Corrupt({ errors, raw }: { errors: string[]; raw: unknown }) {
   )
 }
 
+/** Стара вкладка не повинна чіпати дані новішої версії — жодних кнопок скидання. */
+function Newer() {
+  return (
+    <div className="page stack">
+      <h1 className="t-title">Потрібне оновлення застосунку</h1>
+      <p className="t-body">Дані на цьому пристрої записала новіша версія. Вони в безпеці й не змінювались.</p>
+      <button className="btn lime full" onClick={() => { void navigator.serviceWorker?.getRegistration().then((r) => r?.update()).finally(() => { void update(true); location.reload() }) }}>Оновити</button>
+    </div>
+  )
+}
+
 initStore().then((loaded) => {
   root.render(
     <React.StrictMode>
-      {loaded.status === 'ok' ? <HashRouter><App /></HashRouter> : <Corrupt errors={loaded.errors} raw={loaded.raw} />}
+      {loaded.status === 'ok' ? <HashRouter><App /></HashRouter> : loaded.status === 'newer' ? <Newer /> : <Corrupt errors={loaded.errors} raw={loaded.raw} />}
     </React.StrictMode>,
   )
 }).catch((e) => {

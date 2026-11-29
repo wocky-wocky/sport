@@ -3,27 +3,39 @@ import type { AppData, Day, ExerciseId, Load, MuscleId } from '../domain/types.t
 import { getExercise } from '../domain/catalog.ts'
 import { loadKey } from '../domain/load.ts'
 import { addDays, weekStart } from '../domain/dates.ts'
+import { isSuitableTest } from './calibration.ts'
 
-export interface Point { date: Day; value: number; kind: 'work' | 'test' }
-export interface LoadSeries { key: string; load: Load; points: Point[]; best: number; bestDate: Day }
+export interface Point { date: Day; value: number; valid: boolean }
+export interface LoadSeries {
+  key: string; load: Load; lastDate: Day
+  /** Найкращий робочий підхід за кожне тренування. */
+  work: Point[]
+  /** Контрольні тести; valid=false — непридатні умови, у максимум не йдуть. */
+  tests: Point[]
+  workBest: Point | null
+  testBest: Point | null
+}
 
-/** Найкращий підхід за день для кожної комбінації резинка + варіант + спосіб. */
+const best = (points: Point[]) => points.filter((p) => p.valid).reduce<Point | null>((a, p) => (!a || p.value > a.value ? p : a), null)
+
+/** Окремо для кожної комбінації резинка + варіант + спосіб; тести й робочі підходи не змішуються. */
 export function exerciseSeries(data: AppData, id: ExerciseId): LoadSeries[] {
-  const map = new Map<string, { load: Load; days: Map<string, Point> }>()
-  const add = (load: Load, date: Day, value: number, kind: Point['kind']) => {
+  const map = new Map<string, { load: Load; work: Map<Day, Point>; tests: Map<Day, Point> }>()
+  const add = (load: Load, kind: 'work' | 'tests', p: Point) => {
     const key = loadKey(load)
-    const entry = map.get(key) ?? { load, days: new Map<string, Point>() }
+    const entry = map.get(key) ?? { load, work: new Map<Day, Point>(), tests: new Map<Day, Point>() }
     map.set(key, entry)
-    const k = `${date}:${kind}`
-    if (value > (entry.days.get(k)?.value ?? 0)) entry.days.set(k, { date, value, kind })
+    const old = entry[kind].get(p.date)
+    if (!old || (p.valid && !old.valid) || (p.valid === old.valid && p.value > old.value)) entry[kind].set(p.date, p)
   }
-  for (const c of data.calibrations) if (c.exerciseId === id) add(c.load, c.date, c.value, 'test')
-  for (const h of data.history) for (const s of h.sets) if (s.exerciseId === id && s.kind === 'work') add(s.load, h.date, s.value, 'work')
+  for (const c of data.calibrations) if (c.exerciseId === id) add(c.load, 'tests', { date: c.date, value: c.value, valid: isSuitableTest(c) })
+  for (const h of data.history) for (const s of h.sets) if (s.exerciseId === id && s.kind === 'work') add(s.load, 'work', { date: h.date, value: s.value, valid: true })
+  const sorted = (m: Map<Day, Point>) => [...m.values()].sort((a, b) => a.date.localeCompare(b.date))
   return [...map.entries()].map(([key, e]) => {
-    const points = [...e.days.values()].sort((a, b) => a.date.localeCompare(b.date))
-    const best = points.reduce((a, p) => (p.value > a.value ? p : a), points[0])
-    return { key, load: e.load, points, best: best.value, bestDate: best.date }
-  }).sort((a, b) => b.points[b.points.length - 1].date.localeCompare(a.points[a.points.length - 1].date))
+    const work = sorted(e.work), tests = sorted(e.tests)
+    const lastDate = [...work, ...tests].reduce((a, p) => (p.date > a ? p.date : a), '')
+    return { key, load: e.load, work, tests, lastDate, workBest: best(work), testBest: best(tests) }
+  }).sort((a, b) => b.lastDate.localeCompare(a.lastDate))
 }
 
 export function summary(data: AppData, today: Day) {
@@ -67,7 +79,7 @@ export function muscleLoad(data: AppData, from: Day, to: Day) {
 /** Зміни навантаження вправи в часі (з калібрувань і тестів). */
 export function loadHistory(data: AppData, id: ExerciseId) {
   // id рішення = `<id запису>:<вправа>:<код>`
-  const rejected = new Set(data.decisions.filter((d) => d.code === 'HEAVIER_REJECTED' && d.exerciseId === id)
+  const rejected = new Set(data.decisions.filter((d) => d.code.startsWith('HEAVIER_REJECTED') && d.exerciseId === id)
     .map((d) => d.id.split(':').slice(0, -2).join(':')))
   let prev = ''
   return data.calibrations.filter((c) => c.exerciseId === id && !rejected.has(c.id)).flatMap((c) => {

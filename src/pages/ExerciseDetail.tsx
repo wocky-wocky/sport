@@ -1,37 +1,58 @@
+import { useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { findExercise, MUSCLE_LABEL } from '../domain/catalog.ts'
+import { toDay } from '../domain/dates.ts'
 import { exerciseSeries } from '../engine/stats.ts'
 import { testDueDate } from '../engine/planner.ts'
-import { useData } from '../app/store.ts'
+import { resumeAfterPain } from '../app/ops.ts'
+import { update, useData } from '../app/store.ts'
 import ExerciseMedia from '../media/ExerciseMedia.tsx'
-import { fmtDate, fmtShort, fmtValue, loadLabel } from '../ui/format.ts'
-import { Header, LoadTag, Row, Section } from '../ui/components/common.tsx'
+import { fmtDate, fmtShort, fmtValue, loadLabel, testTitle } from '../ui/format.ts'
+import { Header, LoadTag, Row, Section, Toggle } from '../ui/components/common.tsx'
+
+const KIND = { max: 'максимум', submax: 'із запасом', monthly: 'контрольний', heavier: 'тест важчого' }
 
 export default function ExerciseDetail() {
   const { id } = useParams()
   const data = useData()
+  const [ready, setReady] = useState(false)
   const ex = findExercise(id)
   if (!ex) return <Navigate to="/exercises" replace />
   const s = data.exercises[ex.id]
   const series = exerciseSeries(data, ex.id)
   const calibrations = data.calibrations.filter((c) => c.exerciseId === ex.id).reverse()
   const decision = [...data.decisions].reverse().find((d) => d.exerciseId === ex.id)
+  const today = toDay()
+  const due = s && (s.pendingTest
+    ? `${testTitle(s.pendingTest.reason, s.pendingTest.load, s.load)}${s.pendingTest.reason === 'heavier' && s.heavierBlockedUntil && s.heavierBlockedUntil > today ? ` — не раніше ${fmtDate(s.heavierBlockedUntil)}` : ' — у найближчому тренуванні'}`
+    : s.recalibrationAdvised ? 'Контроль після перерви — рекомендовано' : `Місячний контрольний тест: ${fmtDate(testDueDate(s))}`)
 
   return (
     <div className="page">
       <Header title={ex.name} back="/exercises" />
-      <ExerciseMedia ex={ex} variantId={s?.load.variantId} />
+      <ExerciseMedia ex={ex} load={s?.load} />
+
+      {s?.painHold && (
+        <div className="card stack" style={{ marginTop: 'var(--s4)' }} role="group" aria-label="Пауза через біль">
+          <p className="t-title">На паузі через біль</p>
+          <p className="t-body">Вправа не входить у тренування, і навантаження не зростатиме. Повертайся лише тоді, коли біль минув. Це не медичний висновок: якщо біль повторюється, звернись до фахівця.</p>
+          <div className="card flush list inset"><Toggle label="Біль минув, я готовий повернутися" checked={ready} onChange={setReady} /></div>
+          <button className="btn lime full" disabled={!ready} onClick={() => { update((d) => resumeAfterPain(d, ex.id)); setReady(false) }}>Повернути вправу (спершу легше)</button>
+        </div>
+      )}
 
       <Section title="Поточне навантаження">
         {s ? (
           <div className="card stack">
+            {s.needsRecalibration && <p className="callout">Резинку змінено — потрібне нове калібрування. Доти вправа не входить у тренування.</p>}
             <LoadTag data={data} ex={ex} load={s.load} />
-            <p className="t-body num">Цілі: {s.targets.map((t) => fmtValue(t, ex.metric)).join(' / ')}</p>
-            <p className="t-cap">Контрольний тест: {s.pendingTest ? 'у найближчому тренуванні' : fmtDate(testDueDate(s))}</p>
+            <p className="t-body num">Постійні цілі: {s.targets.map((t) => fmtValue(t, ex.metric)).join(' / ')}</p>
+            {s.rampFactor != null && <p className="t-cap">Наступне тренування тимчасово легше (≈{Math.round(s.rampFactor * 100)}%).</p>}
+            {!s.painHold && !s.needsRecalibration && <p className="t-cap">{due}</p>}
             {decision && <p className="why">{decision.text}</p>}
           </div>
         ) : <p className="t-body muted">Ще не відкалібровано — персональних цілей немає.</p>}
-        <Link to={`/calibrate/${ex.id}`} className={`btn full ${s ? 'ghost' : 'lime'}`} style={{ marginTop: 'var(--s3)' }}>{s ? 'Повторити калібрування' : 'Відкалібрувати'}</Link>
+        <Link to={`/calibrate/${ex.id}`} className={`btn full ${s && !s.needsRecalibration ? 'ghost' : 'lime'}`} style={{ marginTop: 'var(--s3)' }}>{s ? 'Повторити калібрування' : 'Відкалібрувати'}</Link>
       </Section>
 
       <Section title="Техніка">
@@ -49,18 +70,24 @@ export default function ExerciseDetail() {
 
       {series.length > 0 && (
         <Section title="Мої результати" action={<Link to="/progress?tab=exercises" className="link">Графіки</Link>}>
-          <div className="card flush list">
-            {series.map((r) => <Row key={r.key} title={loadLabel(data, ex, r.load)} sub={fmtShort(r.bestDate)} right={<span className="chip lime num">{fmtValue(r.best, ex.metric)}</span>} />)}
-          </div>
+          {series.map((r) => (
+            <div key={r.key} className="card">
+              <p className="item-title">{loadLabel(data, ex, r.load)}</p>
+              <div className="records num">
+                <p><span>Контрольний максимум</span><b>{r.testBest ? fmtValue(r.testBest.value, ex.metric) : '—'}</b><small>{r.testBest ? fmtShort(r.testBest.date) : 'ще нема'}</small></p>
+                <p><span>Робочий рекорд</span><b>{r.workBest ? fmtValue(r.workBest.value, ex.metric) : '—'}</b><small>{r.workBest ? fmtShort(r.workBest.date) : 'ще нема'}</small></p>
+              </div>
+            </div>
+          ))}
         </Section>
       )}
 
       {calibrations.length > 0 && (
-        <Section title="Історія калібрування">
+        <Section title="Історія тестів">
           <div className="card flush list">
             {calibrations.map((c) => (
-              <Row key={c.id} title={`${fmtValue(c.value, c.metric)} · ${{ max: 'максимум', submax: 'із запасом', monthly: 'контрольний', heavier: 'тест важчого' }[c.testType]}`}
-                sub={`${fmtDate(c.date)} · ${loadLabel(data, ex, c.load)}${c.technique === 'degraded' ? ' · техніка порушена' : ''}${c.notes ? ` · ${c.notes}` : ''}`} />
+              <Row key={c.id} title={`${fmtValue(c.value, c.metric)} · ${KIND[c.testType]}`}
+                sub={`${fmtDate(c.date)} · ${loadLabel(data, ex, c.load)}${c.technique === 'degraded' || !c.conditions.fullRom || !c.conditions.controlledTempo ? ' · техніка порушена' : ''}${!c.conditions.rested ? ' · без відпочинку' : ''}${c.notes ? ` · ${c.notes}` : ''}`} />
             ))}
           </div>
         </Section>

@@ -58,6 +58,8 @@ export interface Band {
   thicknessMm: number | null
   resistance: Resistance | null
   status: 'available' | 'unavailable' | 'archived'
+  /** Фізичний стан гуми. Пошкоджену не пропонуємо в тренуваннях. */
+  condition: 'unknown' | 'good' | 'worn' | 'damaged'
   photoId: string | null
   notes: string
   createdAt: string
@@ -100,9 +102,20 @@ export interface ExerciseState {
   techniqueStreak: number
   restBonusSec: number
   lastPerformed: Day | null
+  /** Біль: вправа не планується, доки людина сама не підтвердить готовність повернутися. */
   painHold: boolean
   pendingTest: PendingTest | null
   testPostponedUntil: Day | null
+  /** Успішні повні тренування поспіль, ще не «витрачені» на збільшення цілі. */
+  successStreak: number
+  /** Тимчасовий множник цілей після перерви чи болю. Постійні `targets` не змінює. */
+  rampFactor: number | null
+  /** До цієї дати тест важчого навантаження не планується (після невдалої спроби). */
+  heavierBlockedUntil: Day | null
+  /** Порадити повторне калібрування після безпечного повернення з довгої перерви. */
+  recalibrationAdvised: boolean
+  /** Обладнання змінилося — старе калібрування не годиться. */
+  needsRecalibration: boolean
 }
 
 export type ReasonCode =
@@ -112,7 +125,10 @@ export type ReasonCode =
   | 'HARD_HOLD' | 'FATIGUE_HOLD' | 'SINGLE_FAIL_HOLD' | 'REPEATED_FAIL_REDUCE' | 'LIGHTER_SUGGESTED'
   | 'TECHNIQUE_HOLD' | 'TECHNIQUE_REDUCE' | 'PAIN_HOLD' | 'SKIPPED_HOLD' | 'NOT_ENOUGH_DATA'
   | 'RETURN_REDUCED' | 'RETURN_RECALIBRATE' | 'ADAPTATION' | 'PAIN_CHECK' | 'MONTHLY_DUE' | 'HEAVIER_TEST' | 'LIGHTER_TEST'
-  | 'UNCALIBRATED' | 'BAND_UNAVAILABLE'
+  | 'UNCALIBRATED' | 'BAND_UNAVAILABLE' | 'PAIN_PAUSED' | 'NEEDS_RECALIBRATION'
+  | 'SUCCESS_WAIT' | 'SHORT_HOLD' | 'HEAVIER_WAIT' | 'HEAVIER_REJECTED_CONDITIONS' | 'TEST_CONDITIONS_NO_INCREASE'
+  | 'RETURN_OK' | 'RETURN_HOLD' | 'RETURN_FAILED_REDUCE' | 'RETURN_RAMP' | 'RECALIBRATION_ADVISED' | 'RETURN_TEST'
+  | 'PAIN_RESUMED' | 'EQUIPMENT_CHANGED' | 'TEST_SKIPPED'
 
 export interface Reason { code: ReasonCode; text: string }
 
@@ -128,7 +144,8 @@ export interface Decision extends Reason {
 export interface WorkoutItem {
   exerciseId: ExerciseId
   kind: 'work' | 'test'
-  testType: 'monthly' | 'heavier' | 'lighter' | null
+  /** return — повторне калібрування після довгої перерви. */
+  testType: 'monthly' | 'heavier' | 'lighter' | 'return' | null
   load: Load
   /** Для test — порожньо. */
   targets: number[]
@@ -139,13 +156,15 @@ export interface WorkoutItem {
   reasons: Reason[]
 }
 
+export type ExclusionCode = 'UNCALIBRATED' | 'BAND_UNAVAILABLE' | 'PAIN_PAUSED' | 'NEEDS_RECALIBRATION'
+
 export interface WorkoutPlan {
   type: DayType
   mode: 'full' | 'short'
   date: Day
   warmupSec: number
   items: WorkoutItem[]
-  excluded: { exerciseId: ExerciseId; code: 'UNCALIBRATED' | 'BAND_UNAVAILABLE' }[]
+  excluded: { exerciseId: ExerciseId; code: ExclusionCode }[]
   estimatedSec: number
 }
 
@@ -258,7 +277,7 @@ export interface LegacyData {
 }
 
 export interface AppData {
-  schemaVersion: 2
+  schemaVersion: 3
   revision: number
   createdAt: string
   settings: Settings

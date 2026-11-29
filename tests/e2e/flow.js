@@ -1,7 +1,7 @@
-// Наскрізний сценарій для Playwright (MCP `browser_run_code_unsafe` з filename, preview на :3221).
+// Основний наскрізний сценарій. Запуск: `node tests/e2e/run.mjs` (див. run.mjs).
 // Усі значення — FIXTURES у тимчасовому профілі браузера.
 async (page) => {
-  const dir = '/home/wocky/projects/sport-adaptive-ux/docs/adaptive/screenshots'
+  const dir = '__OUT__/flow'
   const base = 'http://localhost:3221'
   const errors = []
   const onError = (e) => errors.push('pageerror ' + e.message)
@@ -21,6 +21,7 @@ async (page) => {
   await page.goto(base + '/#/')
   const shot = (n) => page.screenshot({ path: `${dir}/${n}.png` })
   const btn = (name) => page.getByRole('button', { name })
+  const done = /Виконано \d+ — завершити/
   const tap = async (name) => { await btn(name).waitFor(); await page.waitForTimeout(520); await btn(name).click() }
   await page.getByRole('heading', { name: 'Визначимо твій рівень' }).waitFor()
   await shot('01-home-empty')
@@ -60,8 +61,8 @@ async (page) => {
   await tap('Розминку завершено')
   await btn('Готовий').waitFor(); await page.waitForTimeout(1500); await shot('09-workout-preparation')
   await tap('Готовий')
-  await btn('Завершити підхід').waitFor(); await page.waitForTimeout(600); await shot('10-workout-active-set')
-  await btn('Завершити підхід').dblclick()
+  await btn(done).waitFor(); await page.waitForTimeout(600); await shot('10-workout-active-set')
+  await btn(done).dblclick()
   await btn('Пропустити відпочинок').waitFor(); await page.waitForTimeout(300)
   const afterDoubleTap = { sets: await page.locator('.session-top .num').innerText(), stillResting: await btn('Пропустити відпочинок').count() }
   await shot('11-workout-rest')
@@ -82,13 +83,16 @@ async (page) => {
       if (!transitionShot && await page.getByText('Перехід до наступної вправи').count()) { await shot('14-workout-transition'); transitionShot = true }
       await btn('Пропустити відпочинок').click()
     } else if (await btn(/Готовий|Почати зараз/).count()) await btn(/Готовий|Почати зараз/).click()
-    else if (await btn('Завершити підхід').count()) await btn('Завершити підхід').click()
+    else if (await btn(done).count()) await btn(done).click()
   }
   await btn('На головну').waitFor(); await page.waitForTimeout(300); await shot('15-summary')
-  await btn('Втома').click(); await page.waitForTimeout(250)
+  await tap('Пояснення та оцінки вправ')
+  await btn('Втома').last().click(); await page.waitForTimeout(250)
   const fatigueHold = await page.getByText('Навантаження збережено: повідомлено про втому.').count()
-  await btn('Втома').click(); await page.waitForTimeout(250)
-  const increaseRestored = await page.getByText(/Збільшено ціль/).count()
+  await btn('Втома').last().click(); await page.waitForTimeout(250)
+  const waitRestored = await page.getByText(/Ще одне успішне тренування/).count()
+  await btn('Нормально').last().click(); await page.waitForTimeout(250)
+  const increasedByRating = await page.getByText(/Збільшено ціль/).count()
   await tap('На головну')
   await page.getByText('Сьогодні виконано').first().waitFor(); await shot('16-home-done')
   for (const [r, n] of [['exercises', '17-exercises'], ['exercise/band-row', '18-exercise-detail'], ['progress', '19-progress'], ['progress?tab=exercises', '20-progress-exercises'], ['progress?tab=body', '21-progress-body'], ['progress?tab=muscles', '22-muscle-map'], ['settings', '23-settings'], ['calibrate', '24-calibration-list']]) {
@@ -118,9 +122,9 @@ async (page) => {
   await tap(/Почати зараз/)
   await page.waitForTimeout(2200); await shot('27-small-plank-active')
   await tap('Завершити раніше')
-  await btn('Зберегти результат').waitFor(); await shot('28-small-set-confirmation')
+  await btn(/Зберегти \d+ с/).waitFor(); await shot('28-small-set-confirmation')
   const held = await page.getByRole('textbox', { name: /Значення/ }).inputValue()
-  await tap('Зберегти результат')
+  await tap(/Зберегти \d+ с/)
   await btn('Пропустити відпочинок').waitFor(); await shot('29-small-rest')
   // чи видно головну дію без прокручування
   const primaryVisible = await btn('Пропустити відпочинок').evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight)
@@ -128,7 +132,7 @@ async (page) => {
   await tap(/Почати зараз/)
   await tap('Болить — зупинити')
   await btn('На головну').waitFor()
-  const painHold = await page.getByText(/Біль або дискомфорт/).count()
+  const painHold = await page.getByText('на паузі через біль').count()
   await tap('На головну')
   await page.setViewportSize({ width: 390, height: 844 })
   // експорт → імпорт
@@ -145,14 +149,14 @@ async (page) => {
   await page.reload(); await page.waitForTimeout(800)
   await page.context().setOffline(true)
   await page.reload()
-  await page.getByRole('heading', { name: 'Тиждень' }).waitFor()
+  await page.locator('.week').waitFor()
   await page.goto(base + '/#/exercise/band-curl'); await page.waitForTimeout(3000)
   const offline = { title: await page.locator('h1').innerText(), canvas: await page.locator('canvas').count(), font: await page.evaluate(() => document.fonts.check('600 16px Montserrat', 'Привіт')) }
   await shot('25-offline-exercise')
-  await page.goto(base + '/#/'); await page.getByRole('heading', { name: 'Тиждень' }).waitFor()
+  await page.goto(base + '/#/'); await page.locator('.week').waitFor()
   await btn(startBtn).click(); await btn('Розминку завершено').waitFor()
   offline.workoutStarts = true
   await page.context().setOffline(false)
   page.off('pageerror', onError); page.off('console', onConsole)
-  return { sheetsAfterStart, afterDoubleTap, afterReload, sheetsAfterContinue, transitionShot, steps: guard, fatigueHold, increaseRestored, overflow, held, primaryVisible, painHold, serviceWorker, offline, errors }
+  return { sheetsAfterStart, afterDoubleTap, afterReload, sheetsAfterContinue, transitionShot, steps: guard, fatigueHold, waitRestored, increasedByRating, overflow, held, primaryVisible, painHold, serviceWorker, offline, errors }
 }

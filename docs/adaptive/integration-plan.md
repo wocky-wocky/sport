@@ -3,6 +3,7 @@
 ## Стан
 - Worktree: `/home/wocky/projects/sport-adaptive-ux`, гілка `adaptive-training-ux`.
 - Перший коміт гілки — знімок незакоміченого веб-застосунку з `~/projects/sport` на 29.11.2026 (файли збігаються байт у байт). Далі — зміни.
+- Контрольні точки: тег `adaptive-ux-v1` (до UX.2). Перевірка на телефоні — `phone-testing.md`; анімації — `mhr-integration.md`.
 - `main` не має комітів; усе в основній папці untracked. Тому звичайний `git merge` там відмовиться перезаписувати untracked-файли.
 
 ## Кроки після затвердження
@@ -18,4 +19,4 @@
 5. `npm ci && npm test && npm run build`.
 6. CI: у `.github/workflows/deploy.yml` додати `npm test` і підняти `node-version` до 24 (тести запускають `.ts` напряму).
 7. Деплой — лише з окремим дозволом (push у `main` запускає Pages). Після деплою: перевірка на iPhone — встановлення, офлайн, звук, wake lock, міграція (той самий origin), експорт.
-8. Фінальні MHR-ролики — лише через `src/media/adapter.ts`, після затвердження етапу анімацій.
+8. Фінальні MHR-ролики — лише через `src/media/manifest.ts`, після затвердження етапу анімацій.

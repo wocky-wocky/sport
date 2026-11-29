@@ -4,7 +4,7 @@ import { CONFIG } from './config.ts'
 const bandOnly = [{ id: 'band', name: 'З резинкою', usesBand: true }]
 const underFeet: Setup[] = [
   { id: 'under-feet', name: 'Під обома стопами' },
-  { id: 'under-one-foot', name: 'Під однією стопою (легше)' },
+  { id: 'under-one-foot', name: 'Під однією стопою' },
 ]
 const { compound, isolation, hold } = CONFIG.rest
 
@@ -43,7 +43,7 @@ export const EXERCISES: Exercise[] = [
     primary: ['lats', 'rhomboids'], secondary: ['reardelts', 'biceps'], equipment: 'Замкнена резинка',
     sets: 3, range: [10, 15], restSec: compound, secPerRep: 3.5, priority: 2,
     variants: bandOnly, defaultVariant: 'band',
-    setups: [{ id: 'feet', name: 'Петля за стопами' }, { id: 'feet-wrap', name: 'За стопами з обмоткою (коротше, важче)' }], mediaId: 'band-row',
+    setups: [{ id: 'feet', name: 'Петля за стопами' }, { id: 'feet-wrap', name: 'За стопами з обмоткою (коротше)' }], mediaId: 'band-row',
   },
   {
     id: 'band-press', name: 'Жим над головою', day: 'upper', loadType: 'band', metric: 'reps', complexity: 'compound',
@@ -71,7 +71,7 @@ export const EXERCISES: Exercise[] = [
     primary: ['reardelts', 'rhomboids'], secondary: ['traps'], equipment: 'Замкнена резинка',
     sets: 2, range: [12, 20], restSec: isolation, secPerRep: 3, priority: 4,
     variants: bandOnly, defaultVariant: 'band',
-    setups: [{ id: 'hands-wide', name: 'Хват ширше плечей (легше)' }, { id: 'hands-shoulder', name: 'Хват на ширині плечей' }], mediaId: 'band-pullapart',
+    setups: [{ id: 'hands-wide', name: 'Хват ширше плечей' }, { id: 'hands-shoulder', name: 'Хват на ширині плечей' }], mediaId: 'band-pullapart',
   },
   {
     id: 'band-curl', name: 'Згинання рук на біцепс', day: 'upper', loadType: 'band', metric: 'reps', complexity: 'isolation',
@@ -94,7 +94,7 @@ export const EXERCISES: Exercise[] = [
     primary: ['triceps'], secondary: ['abs'], equipment: 'Замкнена резинка',
     sets: 2, range: [10, 15], restSec: isolation, secPerRep: 3.5, priority: 6,
     variants: bandOnly, defaultVariant: 'band',
-    setups: [{ id: 'rear-foot', name: 'Під стопою задньої ноги' }, { id: 'under-feet', name: 'Під обома стопами' }], mediaId: 'band-triceps-overhead',
+    setups: [{ id: 'rear-foot', name: 'Під стопою задньої ноги' }, { id: 'under-one-foot', name: 'Під однією стопою, стопи поруч' }, { id: 'under-feet', name: 'Під обома стопами' }], mediaId: 'band-triceps-overhead',
   },
   {
     id: 'band-squat', name: 'Присідання', day: 'lower', loadType: 'bodyweight-or-band', metric: 'reps', complexity: 'compound',
@@ -125,7 +125,7 @@ export const EXERCISES: Exercise[] = [
     primary: ['hamstrings', 'glutes'], secondary: ['lowerback', 'forearms'], equipment: 'Замкнена резинка',
     sets: 3, range: [10, 15], restSec: compound, secPerRep: 4, priority: 2,
     variants: bandOnly, defaultVariant: 'band',
-    setups: [{ id: 'under-feet', name: 'Під обома стопами' }, { id: 'under-feet-wide', name: 'Стопи ширше (важче)' }], mediaId: 'band-deadlift',
+    setups: [{ id: 'under-feet', name: 'Під обома стопами' }, { id: 'under-feet-wide', name: 'Стопи ширше' }], mediaId: 'band-deadlift',
   },
   {
     id: 'band-calf-raise', name: 'Підйоми на носки', day: 'lower', loadType: 'bodyweight-or-band', metric: 'reps', complexity: 'isolation',
@@ -144,7 +144,7 @@ export const EXERCISES: Exercise[] = [
       { id: 'single', name: 'На одній нозі', usesBand: false },
       { id: 'band', name: 'З резинкою', usesBand: true },
     ],
-    defaultVariant: 'bodyweight', setups: [{ id: 'feet-shoulders', name: 'Під носками, кінці біля плечей' }], mediaId: 'band-calf-raise',
+    defaultVariant: 'bodyweight', setups: [{ id: 'feet-shoulders', name: 'Під носками, кінці біля плечей' }, { id: 'feet-hands-down', name: 'Під стопами, кінці в опущених руках' }], mediaId: 'band-calf-raise',
   },
   {
     id: 'plank', name: 'Планка', day: 'lower', loadType: 'bodyweight', metric: 'seconds', complexity: 'hold',

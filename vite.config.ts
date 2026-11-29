@@ -14,7 +14,16 @@ export default defineConfig({
       // оновлення застосовується лише за згодою — не перезавантажуємо посеред тренування
       registerType: 'prompt',
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,glb,webp,woff2}'], maximumFileSizeToCacheInBytes: 4 * 1024 * 1024 },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,glb,webp,woff2}'],
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        // ролики — окремий кеш із підтримкою часткових запитів (потрібно для відео в iOS Safari)
+        runtimeCaching: [{
+          urlPattern: ({ url }) => url.pathname.includes('/media/') && url.pathname.endsWith('.mp4'),
+          handler: 'CacheFirst',
+          options: { cacheName: 'sport-media', rangeRequests: true, cacheableResponse: { statuses: [200] } },
+        }],
+      },
       manifest: {
         name: 'Sport',
         short_name: 'Sport',

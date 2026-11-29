@@ -1,16 +1,17 @@
 /** Повноекранний режим тренування: застосунок веде, користувач виконує. */
 import { useState, type ReactNode } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import type { ActiveWorkout, AppData, ExerciseFeedback } from '../domain/types.ts'
+import type { ActiveWorkout, AppData, ExerciseFeedback, Load } from '../domain/types.ts'
 import { getExercise } from '../domain/catalog.ts'
 import { loadKey } from '../domain/load.ts'
+import { isSuitableTest } from '../engine/calibration.ts'
 import { currentItem, elapsedSec, equipmentChange, isTimed, plannedSets, remainingSec, setKey, setsIn, targetOf } from '../workout/machine.ts'
 import { discardWorkout, dispatch, postponeCurrentTest, useWorkoutClock } from '../app/workoutController.ts'
 import { useData } from '../app/store.ts'
 import { useWakeLock } from '../services/wakeLock.ts'
-import { unlockAudio } from '../services/audio.ts'
+import { audioReady, audioSupported, unlockAudio } from '../services/audio.ts'
 import ExerciseMedia from '../media/ExerciseMedia.tsx'
-import { fmtClock, fmtShort, fmtValue, loadLabel } from '../ui/format.ts'
+import { fmtClock, fmtShort, fmtValue, loadLabel, testTitle } from '../ui/format.ts'
 import { LoadTag, Stepper, useArm } from '../ui/components/common.tsx'
 import { IconAlert, IconCheck, IconClose, IconNext, IconPause, IconPlay } from '../ui/icons.tsx'
 
@@ -20,16 +21,34 @@ const WARMUP = {
 }
 const RING = 2 * Math.PI * 100
 
-/** Попередній результат тієї самої вправи з тим самим навантаженням. */
-function previous(data: AppData, w: ActiveWorkout) {
+/** Попереднє тренування і калібрування — окремо, лише для того самого навантаження. */
+function references(data: AppData, w: ActiveWorkout) {
   const item = currentItem(w)
-  for (let i = data.history.length - 1; i >= 0; i--) {
-    const sets = data.history[i].sets.filter((s) => s.exerciseId === item.exerciseId && loadKey(s.load) === loadKey(item.load))
+  const same = (l: Load) => loadKey(l) === loadKey(item.load)
+  let workout: { value: number; date: string } | null = null
+  for (let i = data.history.length - 1; i >= 0 && !workout; i--) {
+    const sets = data.history[i].sets.filter((s) => s.kind === 'work' && s.exerciseId === item.exerciseId && same(s.load))
     const s = sets.find((x) => x.setIndex === w.setIndex) ?? sets[sets.length - 1]
-    if (s) return { value: s.value, date: data.history[i].date }
+    if (s) workout = { value: s.value, date: data.history[i].date }
   }
-  const c = [...data.calibrations].reverse().find((x) => x.exerciseId === item.exerciseId && loadKey(x.load) === loadKey(item.load))
-  return c ? { value: c.value, date: c.date } : null
+  const tests = data.calibrations.filter((c) => c.exerciseId === item.exerciseId && same(c.load))
+  const calibration = tests[tests.length - 1] ?? null
+  const controlMax = tests.filter(isSuitableTest).reduce<(typeof tests)[number] | null>((a, c) => (!a || c.value > a.value ? c : a), null)
+  return { workout, calibration, controlMax }
+}
+
+function References({ data, w }: { data: AppData; w: ActiveWorkout }) {
+  const item = currentItem(w), ex = getExercise(item.exerciseId)
+  const r = references(data, w)
+  if (item.kind === 'test') {
+    return <p className="refs num">{r.controlMax ? `Довідка — попередній контрольний максимум: ${fmtValue(r.controlMax.value, ex.metric)} (${fmtShort(r.controlMax.date)})` : 'З цим навантаженням контрольного результату ще не було'}</p>
+  }
+  return (
+    <p className="refs num">
+      {r.workout ? `Минуле тренування: ${fmtValue(r.workout.value, ex.metric)} (${fmtShort(r.workout.date)})` : 'Тренувань із цим навантаженням ще не було'}
+      {!r.workout && r.calibration ? ` · калібрування: ${fmtValue(r.calibration.value, ex.metric)}` : ''}
+    </p>
+  )
 }
 
 export default function Workout() {
@@ -65,6 +84,8 @@ export default function Workout() {
         {w.phase !== 'paused' && w.phase !== 'interrupted' && <button className="icon-btn" onClick={() => dispatch({ type: 'PAUSE' })} aria-label="Пауза"><IconPause size={22} /></button>}
       </div>
 
+      {data.settings.sound && audioSupported() && !audioReady() && w.phase !== 'interrupted' && <p className="audiohint" role="status">Звук вимкнено браузером — торкнись екрана</p>}
+
       <Screen data={data} w={w} now={now} />
 
       {(menu || w.phase === 'paused' || w.phase === 'interrupted') && (
@@ -98,11 +119,11 @@ function Screen({ data, w, now }: { data: AppData; w: ActiveWorkout; now: number
   return <ActiveSet key={setKey(w)} data={data} w={w} now={now} />
 }
 
-function Layout({ children, foot }: { children: ReactNode; foot: ReactNode }) {
+function Layout({ children, foot, fill }: { children: ReactNode; foot: ReactNode; fill?: boolean }) {
   const arm = useArm('layout') // кожен екран і підхід монтують новий Layout
   return (
     <>
-      <div className="session-body">{children}</div>
+      <div className={`session-body ${fill ? 'fill' : ''}`}>{children}</div>
       <div className="session-foot" onClickCapture={arm}>{foot}</div>
     </>
   )
@@ -136,25 +157,26 @@ function Preparation({ data, w, now }: { data: AppData; w: ActiveWorkout; now: n
   const left = remainingSec(w, now)
   const test = item.kind === 'test'
   const change = w.setIndex === 0 && equipmentChange(w)
+  const title = test ? testTitle(item.testType!, item.load, data.exercises[ex.id]?.load) : null
   return (
-    <Layout foot={
+    <Layout fill foot={
       <>
         <button className="btn lime full xl" onClick={() => dispatch({ type: 'READY' })}>
           <IconPlay />{left != null ? `Почати зараз · ${left}` : test ? 'Почати тест' : 'Готовий'}
         </button>
-        {test && w.setIndex === 0 && <button className="btn ghost full" style={{ marginTop: 'var(--s3)' }} onClick={postponeCurrentTest}>Перенести тест</button>}
+        {test && w.setIndex === 0 && <button className="btn ghost full" style={{ marginTop: 'var(--s2)' }} onClick={postponeCurrentTest}>Перенести тест</button>}
         <ExerciseExit w={w} />
       </>
     }>
-      <p className="t-label">{test ? 'Контрольний тест' : `Вправа ${w.itemIndex + 1} з ${w.plan.items.length}`}</p>
+      <p className="t-label">{title ?? `Вправа ${w.itemIndex + 1} з ${w.plan.items.length}`}</p>
       <h1 className="ex-title">{ex.name}</h1>
-      <ExerciseMedia ex={ex} variantId={item.load.variantId} compact />
+      <div className="stage"><ExerciseMedia ex={ex} load={item.load} compact /></div>
       <div className={`equip ${change ? 'changed' : ''}`}>
         {change && <p className="t-label">{item.load.bandId ? 'Приготуй' : 'Без резинки'}</p>}
         <LoadTag data={data} ex={ex} load={item.load} big />
       </div>
       {test
-        ? <p className="callout">{item.reasons[0]?.text} {ex.metric === 'seconds' ? 'Зроби коротке розминкове утримання, відпочинь хвилину й тримай позу, поки вона правильна.' : 'Зроби 3–5 легких розминкових повторень, відпочинь хвилину й виконай стільки повторень із чистою технікою, скільки можеш.'} Без болю та примусу.</p>
+        ? <p className="callout">{ex.metric === 'seconds' ? 'Коротке розминкове утримання, хвилина відпочинку — і тримай позу, поки вона правильна.' : '3–5 легких розминкових повторень, хвилина відпочинку — і стільки повторень із чистою технікою, скільки можеш.'} Без болю та примусу. Результат введеш сам.</p>
         : <p className="cue">{ex.cue}</p>}
       {item.reasons.filter((r) => !test && r.code !== 'ADAPTATION').map((r) => <p key={r.code} className="callout">{r.text}</p>)}
     </Layout>
@@ -165,59 +187,64 @@ function ActiveSet({ data, w, now }: { data: AppData; w: ActiveWorkout; now: num
   const item = currentItem(w), ex = getExercise(item.exerciseId)
   const target = targetOf(w)
   const timed = isTimed(item)
-  const prev = previous(data, w)
-  // за замовчуванням — ціль; у тесті — попередній результат з тим самим навантаженням, інакше порожньо
-  const [value, setValue] = useState(() => target ?? prev?.value ?? 0)
+  // робочий підхід: за замовчуванням план; тест: порожньо, доки людина не введе фактичне
+  const [value, setValue] = useState<number | null>(target)
   const key = setKey(w)
   const left = remainingSec(w, now)
 
   return (
-    <Layout foot={
+    <Layout fill foot={
       <>
         {timed
           ? <button className={`btn full xl ${target == null ? 'lime' : 'outline'}`} onClick={() => dispatch({ type: 'STOP_TIMED', key })}>{target == null ? 'Стоп' : 'Завершити раніше'}</button>
-          : <button className="btn lime full xl" disabled={item.kind === 'test' && value < 1} onClick={() => dispatch({ type: 'COMPLETE_SET', key, value })}><IconCheck />Завершити підхід</button>}
+          : <button className="btn lime full xl" disabled={value == null || (target == null && value < 1)} onClick={() => dispatch({ type: 'COMPLETE_SET', key, value: value! })}>
+              {value == null ? 'Введи результат' : <><IconCheck />Виконано {value} — завершити</>}
+            </button>}
         <ExerciseExit w={w} />
       </>
     }>
-      <h1 className="ex-title">{ex.name}</h1>
-      <ExerciseMedia ex={ex} variantId={item.load.variantId} compact />
-      <LoadTag data={data} ex={ex} load={item.load} />
-      <div className="setinfo">
-        <span className="t-title">{item.kind === 'test' ? 'Тест' : `Підхід ${w.setIndex + 1} з ${setsIn(item)}`}</span>
-        <span className="t-cap num">{prev ? `Минулого разу: ${fmtValue(prev.value, ex.metric)} (${fmtShort(prev.date)})` : 'Перший раз'}</span>
+      <div className="titlerow">
+        <h1 className="ex-title">{ex.name}</h1>
+        <span className="setno num">{item.kind === 'test' ? 'Тест' : `Підхід ${w.setIndex + 1}/${setsIn(item)}`}</span>
       </div>
+      <div className="stage"><ExerciseMedia ex={ex} load={item.load} compact /></div>
+      <LoadTag data={data} ex={ex} load={item.load} />
       {timed ? (
         <div className="bigtime" role="timer">
           {target == null ? elapsedSec(w, now) : left}
           <small>{target == null ? 'секунд утримання' : `ціль ${target} с`}</small>
         </div>
       ) : (
-        <>
-          <p className="target num">{target == null ? 'Скільки повторень вийшло?' : <>Ціль: <b>{target}</b></>}</p>
+        <div className="entry">
+          <p className="target num">{target == null ? 'Скільки повторень вийшло?' : <>План: <b>{target}</b> · фактично:</>}</p>
           <Stepper value={value} onChange={setValue} unit="повторень" />
-        </>
+        </div>
       )}
-      <p className="cue">{ex.cue}</p>
+      <References data={data} w={w} />
     </Layout>
   )
 }
 
 function Confirm({ w }: { w: ActiveWorkout }) {
   const item = currentItem(w)
-  const [value, setValue] = useState(w.confirmValue ?? 0)
+  // тест і підхід, перерваний фоном, вводяться вручну
+  const manual = item.kind === 'test' || w.unverified
+  const [value, setValue] = useState<number | null>(manual ? null : w.confirmValue)
   return (
     <Layout foot={
       <>
-        <button className="btn lime full xl" disabled={item.kind === 'test' && value < 1} onClick={() => dispatch({ type: 'COMPLETE_SET', key: setKey(w), value })}><IconCheck />Зберегти результат</button>
-        <button className="btn ghost full" style={{ marginTop: 'var(--s3)' }} onClick={() => dispatch({ type: 'REDO_SET' })}>Повторити підхід</button>
+        <button className="btn lime full xl" disabled={value == null || (item.kind === 'test' && value < 1)} onClick={() => dispatch({ type: 'COMPLETE_SET', key: setKey(w), value: value! })}>
+          {value == null ? 'Введи результат' : <><IconCheck />Зберегти {value} с</>}
+        </button>
+        <button className="btn ghost full" style={{ marginTop: 'var(--s2)' }} onClick={() => dispatch({ type: 'REDO_SET' })}>Повторити підхід</button>
         <ExerciseExit w={w} />
       </>
     }>
       <h1 className="ex-title">{getExercise(item.exerciseId).name}</h1>
-      {w.unverified && <p className="callout">Застосунок був у фоні, тому не знає, скільки ти утримав позу. Вкажи фактичний час.</p>}
+      {w.unverified && <p className="callout">Застосунок був у фоні, тому не знає, скільки ти утримав позу.</p>}
       <p className="target">Скільки секунд вдалось утримати?</p>
       <Stepper value={value} onChange={setValue} unit="секунд" />
+      {manual && !w.unverified && w.confirmValue != null && <p className="refs num">Довідка — секундомір: {w.confirmValue} с</p>}
     </Layout>
   )
 }
@@ -266,7 +293,7 @@ function Rest({ data, w, now, phase }: { data: AppData; w: ActiveWorkout; now: n
       <div className={`card next ${change ? 'changed' : ''}`}>
         <p className="t-label">{phase === 'rest' ? 'Далі' : 'Наступна вправа'}</p>
         <p className="t-title">{ex.name}</p>
-        <p className="t-body num">{item.kind === 'test' ? 'Контрольний тест' : `Підхід ${w.setIndex + 1} з ${setsIn(item)} · ціль ${fmtValue(target!, ex.metric)}`}</p>
+        <p className="t-body num">{item.kind === 'test' ? testTitle(item.testType!, item.load, data.exercises[ex.id]?.load) : `Підхід ${w.setIndex + 1} з ${setsIn(item)} · ціль ${fmtValue(target!, ex.metric)}`}</p>
         {change && <p className="warn">{item.load.bandId ? `Зміни обладнання: ${loadLabel(data, ex, item.load)}` : 'Далі без резинки'}</p>}
         <LoadTag data={data} ex={ex} load={item.load} />
       </div>

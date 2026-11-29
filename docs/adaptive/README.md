@@ -1,10 +1,11 @@
 # Adaptive training + UX — матеріали для затвердження
 
-- Worktree: `/home/wocky/projects/sport-adaptive-ux`
-- Гілка: `adaptive-training-ux` (локальна; без merge, push, деплою)
-- Запуск: `cd ~/projects/sport-adaptive-ux && npm run dev` → `http://sport:3220` (або `http://100.102.161.121:3220`)
-- Перевірка офлайн/PWA: `npm run build && npm run preview` → `http://localhost:3221`
-- Тести: `npm test`
-- Змінені файли: `git diff --stat $(git rev-list --max-parents=0 HEAD) HEAD`, список — `changed-files.txt`
+- Worktree: `/home/wocky/projects/sport-adaptive-ux`, гілка `adaptive-training-ux` (локальна; без merge, push, деплою)
+- Контрольна точка до UX.2: тег `adaptive-ux-v1`
+- Запуск: `npm run dev` → `http://sport:3220`
+- Тести: `npm test`; наскрізні — `tests/e2e/run.mjs` (інструкція у файлі)
+- Приклади алгоритму: `node tests/examples.mjs`; покриття анімацій: `node tests/media-coverage.mjs`
 
-Документи: [architecture](architecture.md) · [training-algorithm](training-algorithm.md) · [data-schema](data-schema.md) · [qa-report](qa-report.md) · [known-limitations](known-limitations.md) (що працює / частково / iOS, Android / рішення / ризики) · [integration-plan](integration-plan.md) · [screenshots](screenshots/)
+Почати з [ux2-report](ux2-report.md). Далі: [training-algorithm](training-algorithm.md) · [progression-examples](progression-examples.md) · [qa-report](qa-report.md) · [phone-testing](phone-testing.md) · [mhr-integration](mhr-integration.md) · [known-limitations](known-limitations.md) · [architecture](architecture.md) · [data-schema](data-schema.md) · [integration-plan](integration-plan.md) · `changed-files.txt` (відносно `adaptive-ux-v1`).
+
+`screenshots/` — знімки версії v1 (контрольної точки).

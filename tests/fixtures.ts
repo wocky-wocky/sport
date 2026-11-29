@@ -11,7 +11,7 @@ import { fromDay } from '../src/domain/dates.ts'
 
 export const band = (id: string, extra: Partial<Band> = {}): Band => ({
   id, name: `FIXTURE ${id}`, color: '#888888', maker: '', lengthCm: null, lengthKind: 'unknown', widthMm: null, thicknessMm: null,
-  resistance: null, status: 'available', photoId: null, notes: '', createdAt: '2026-01-01T00:00:00.000Z', ...extra,
+  resistance: null, status: 'available', condition: 'unknown', photoId: null, notes: '', createdAt: '2026-01-01T00:00:00.000Z', ...extra,
 })
 
 export const withBands = (): AppData => ({ ...emptyData(new Date('2026-01-01T10:00:00Z')), bands: [band('b1'), band('b2'), band('b3')] })

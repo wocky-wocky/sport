@@ -63,9 +63,9 @@ const enter = (w: ActiveWorkout, phase: Phase, now: number, sec: number | null =
   pausedFrom: null, pausedAt: null, unverified: false, confirmValue: null,
 })
 
-/** Підготовка: відлік, або очікування «Готово», якщо треба змінити обладнання чи це тест. */
+/** Підготовка: відлік, або очікування «Готовий» — перед кожною новою вправою (інше положення чи обладнання) і тестом. */
 function prepare(w: ActiveWorkout, now: number, auto: boolean): ActiveWorkout {
-  const confirm = !auto || (w.setIndex === 0 && (equipmentChange(w) || currentItem(w).kind === 'test'))
+  const confirm = !auto || w.setIndex === 0 || currentItem(w).kind === 'test'
   return enter(w, 'preparation', now, confirm ? null : w.prepSec)
 }
 
@@ -156,7 +156,7 @@ export function reduce(w: ActiveWorkout, e: WorkoutEvent, now: number): ActiveWo
         case 'activeSet': {
           const target = targetOf(next)!
           // Минулий час — ще не виконана вправа: після фону результат підтверджує людина.
-          if (next.unverified || !fresh) return { ...enter(next, 'setConfirmation', now), unverified: true, confirmValue: target }
+          if (next.unverified || !fresh) return { ...enter(next, 'setConfirmation', now), unverified: true, confirmValue: null }
           return record(next, target, 'timer', now)
         }
         default: return next
@@ -190,6 +190,7 @@ export function reduce(w: ActiveWorkout, e: WorkoutEvent, now: number): ActiveWo
     case 'STOP_TIMED': {
       if (e.key !== setKey(w) || w.phase !== 'activeSet' || !isTimed(currentItem(w))) return w
       const target = targetOf(w)
+      // тест і підхід, перерваний фоном, вводяться тільки вручну; секундомір — лише довідка
       const held = target == null ? elapsedSec(w, now) : Math.min(target, elapsedSec(w, now))
       return { ...enter(w, 'setConfirmation', now), confirmValue: held, unverified: w.unverified }
     }

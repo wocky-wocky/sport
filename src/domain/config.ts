@@ -22,8 +22,15 @@ export const CONFIG = {
     failStreakForReduce: 2,
     restBonusStepSec: 15,
     restBonusMaxSec: 60,
-    painFactor: 0.8,
+    /** Скільки успішних повних тренувань потрібно, щоб підняти ціль без відгуку про складність. */
+    successesWithoutFeedback: 2,
+    /** …і коли людина сама позначила «легко» чи «нормально». */
+    successesWithFeedback: 1,
+    /** Пауза перед повторним тестом важчого навантаження після невдалої спроби. */
+    heavierRetryDays: 14,
   },
+  /** Тимчасове полегшення першого тренування після болю (постійні цілі не змінюються). */
+  pain: { returnFactor: 0.8 },
   /** Перші тижні: менший обсяг, перехід на повний — за результатами. */
   adaptation: { sets: 2, minDays: 7, minSuccesses: 3, maxDays: 14 },
   breaks: { easeAfterDays: 14, easeFactor: 0.85, recalibrateAfterDays: 28, recalibrateFactor: 0.7 },

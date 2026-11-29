@@ -1,9 +1,9 @@
 /** Список калібрування та покроковий майстер однієї вправи. Кожна вправа зберігається окремо. */
 import { useEffect, useRef, useState } from 'react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import type { CalibrationRecord, Exercise, ExerciseId, Load, TestType } from '../domain/types.ts'
 import { DAY_LABEL, exercisesFor, findExercise, EXERCISES } from '../domain/catalog.ts'
-import { isHarder, isLoadAvailable, loadKey, stepLoad, suggestLoad, variantOf } from '../domain/load.ts'
+import { isHarder, isLoadAvailable, isUsableBand, loadKey, stepLoad, suggestLoad, variantOf } from '../domain/load.ts'
 import { toDay } from '../domain/dates.ts'
 import { CONFIG } from '../domain/config.ts'
 import { applyCalibration, workingTargets } from '../engine/calibration.ts'
@@ -18,13 +18,22 @@ import { IconCheck, IconClose, IconTarget } from '../ui/icons.tsx'
 
 export function CalibrationList() {
   const data = useData()
-  const done = EXERCISES.filter((e) => data.exercises[e.id]).length
-  const next = EXERCISES.find((e) => !data.exercises[e.id] && suggestLoad(e, data.bands))
+  const saved = findExercise((useLocation().state as { saved?: string } | null)?.saved)
+  const ready = (e: Exercise) => !!data.exercises[e.id] && !data.exercises[e.id]!.needsRecalibration
+  const done = EXERCISES.filter(ready).length
+  const waiting = EXERCISES.filter((e) => !ready(e) && suggestLoad(e, data.bands))
+  const next = waiting.find((e) => e.day === saved?.day) ?? waiting[0]
   return (
     <div className="page">
       <Header title="Калібрування" back="/" />
-      <p className="t-body muted">Відкалібровано {done} з {EXERCISES.length}. Не обов’язково все за один день: кожна вправа зберігається окремо.</p>
-      {next && <Link to={`/calibrate/${next.id}`} className="btn lime full xl">Далі: {next.name}</Link>}
+      <div className="calprogress">
+        <p className="t-title num">{done}/{EXERCISES.length} вправ</p>
+        <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={EXERCISES.length} aria-valuenow={done} aria-label="Відкалібровані вправи"><i style={{ width: `${(done / EXERCISES.length) * 100}%` }} /></div>
+      </div>
+      {saved && <p className="callout" role="status">Збережено: {saved.name}. Не обов’язково робити все сьогодні.</p>}
+      {!saved && <p className="t-cap">Кожна вправа зберігається окремо. Решту можна зробити іншого дня.</p>}
+      {next && <Link to={`/calibrate/${next.id}`} className="btn lime full xl" style={{ marginTop: 'var(--s3)' }}>Далі: {next.name}</Link>}
+      {done > 0 && <Link to="/" className="btn text full">Закінчити на сьогодні</Link>}
       {!data.bands.length && <Link to="/bands/new" className="btn ghost full" style={{ marginTop: 'var(--s3)' }}>Додати резинку</Link>}
       {(['upper', 'lower'] as const).map((day) => (
         <Section key={day} title={DAY_LABEL[day]}>
@@ -32,13 +41,13 @@ export function CalibrationList() {
             {exercisesFor(day).map((ex) => {
               const s = data.exercises[ex.id]
               const c = s && data.calibrations.find((x) => x.id === s.calibrationId)
-              const broken = s && !isLoadAvailable(ex, s.load, data.bands)
+              const broken = s && (s.needsRecalibration || !isLoadAvailable(ex, s.load, data.bands))
               const need = !s && !suggestLoad(ex, data.bands)
               return (
                 <Row key={ex.id} to={need ? '/bands/new' : `/calibrate/${ex.id}`}
                   icon={<span className={`tile ${s && !broken ? 'done' : ''}`}>{s && !broken ? <IconCheck size={22} /> : <IconTarget size={22} />}</span>}
                   title={ex.name}
-                  sub={need ? 'потрібна резинка' : broken ? 'змінилося обладнання — повтори' : c ? `${fmtValue(c.value, c.metric)} · ${fmtShort(c.date)}` : 'ще ні'} />
+                  sub={need ? 'потрібна резинка' : s?.painHold ? 'на паузі через біль' : broken ? 'змінилося обладнання — повтори' : c ? `${fmtValue(c.value, c.metric)} · ${fmtShort(c.date)}` : 'ще ні'} />
               )
             })}
           </div>
@@ -61,15 +70,26 @@ function Wizard({ ex }: { ex: Exercise }) {
   const data = useData()
   const nav = useNavigate()
   const state = data.exercises[ex.id]
-  const [step, setStep] = useState<Step>('technique')
-  const [load, setLoad] = useState<Load | null>(() => (state && isLoadAvailable(ex, state.load, data.bands) ? state.load : suggestLoad(ex, data.bands)))
-  const [testType, setTestType] = useState<'max' | 'submax'>('submax')
-  const [value, setValue] = useState(0)
-  const [rom, setRom] = useState(true)
-  const [tempo, setTempo] = useState(true)
-  const [rested, setRested] = useState(true)
+  // чернетка переживає перезавантаження того самого дня
+  const [draftSaved] = useState(() => loadDraft(ex.id))
+  // після болю завжди починаємо з підтвердження готовності
+  const [step, setStep] = useState<Step>(state?.painHold ? 'technique' : draftSaved?.step ?? 'technique')
+  const [load, setLoad] = useState<Load | null>(() => {
+    const kept = draftSaved?.load
+    if (kept && isLoadAvailable(ex, kept, data.bands)) return kept
+    return state && isLoadAvailable(ex, state.load, data.bands) ? state.load : suggestLoad(ex, data.bands)
+  })
+  const [testType, setTestType] = useState<'max' | 'submax'>(draftSaved?.testType ?? 'submax')
+  const [value, setValue] = useState<number | null>(draftSaved?.value ?? null)
+  const [rom, setRom] = useState(draftSaved?.rom ?? true)
+  const [tempo, setTempo] = useState(draftSaved?.tempo ?? true)
+  const [rested, setRested] = useState(draftSaved?.rested ?? true)
   const [pain, setPain] = useState(false)
-  const [notes, setNotes] = useState('')
+  const [painGone, setPainGone] = useState(false)
+  const [notes, setNotes] = useState(draftSaved?.notes ?? '')
+  useEffect(() => {
+    if (step !== 'technique') saveDraft(ex.id, { day: toDay(), step, load, testType, value, rom, tempo, rested, notes })
+  }, [ex.id, step, load, testType, value, rom, tempo, rested, notes])
   const top = useRef<HTMLDivElement>(null)
   const arm = useArm(step)
   useEffect(() => { top.current?.scrollTo(0, 0) }, [step])
@@ -92,13 +112,17 @@ function Wizard({ ex }: { ex: Exercise }) {
   const harder = !!state && !same && isLoadAvailable(ex, state.load, data.bands) && isHarder(ex, state.load, load, data.bands)
   const kind: TestType = harder ? 'heavier' : same && testType === 'max' ? 'monthly' : testType
   const draft = (): CalibrationRecord => ({
-    id: 'preview', exerciseId: ex.id as ExerciseId, load, at: new Date().toISOString(), date: toDay(), value, metric: ex.metric,
+    id: 'preview', exerciseId: ex.id as ExerciseId, load, at: new Date().toISOString(), date: toDay(), value: value ?? 0, metric: ex.metric,
     testType: kind, conditions: { fullRom: rom, controlledTempo: tempo, rested }, technique, notes: notes.trim(), workoutId: null,
   })
   // показуємо рівно ті цілі, які буде збережено
-  const preview = { ...workingTargets(ex, value, kind, technique), targets: applyCalibration(data, draft()).exercises[ex.id]!.targets }
+  const after = applyCalibration(data, draft())
+  const preview = { ...workingTargets(ex, value ?? 0, kind, technique), targets: after.exercises[ex.id]!.targets }
+  const verdict = after.decisions.slice(data.decisions.length).find((d) => d.code === 'HEAVIER_REJECTED' || d.code === 'HEAVIER_REJECTED_CONDITIONS' || d.code === 'TEST_CONDITIONS_NO_INCREASE')
+  const reference = [...data.calibrations].reverse().find((c) => c.exerciseId === ex.id && loadKey(c.load) === loadKey(load))
+  const blockedByPain = !!state?.painHold && !painGone
   const other = stepLoad(ex, load, data.bands, preview.fit === 'too-hard' ? 'lighter' : 'heavier')
-  const bands = data.bands.filter((b) => b.status === 'available')
+  const bands = data.bands.filter(isUsableBand)
   const hasBands = bands.length > 0
 
   const pickVariant = (id: string) => {
@@ -110,16 +134,22 @@ function Wizard({ ex }: { ex: Exercise }) {
   const save = () => {
     const record = { ...draft(), id: uid() }
     update((d) => applyCalibration(d, record))
-    const next = EXERCISES.find((e) => e.id !== ex.id && e.day === ex.day && !data.exercises[e.id] && suggestLoad(e, data.bands))
-    nav(next ? `/calibrate/${next.id}` : '/calibrate', { replace: true })
+    saveDraft(ex.id, null)
+    nav('/calibrate', { replace: true, state: { saved: ex.id } })
   }
-  const retry = (l: Load) => { setLoad(l); setValue(0); setStep('perform') }
+  const retry = (l: Load) => { setLoad(l); setValue(null); setStep('perform') }
   const index = STEPS.indexOf(step)
 
   const body = {
     technique: (
       <>
-        <ExerciseMedia ex={ex} variantId={load.variantId} />
+        {state?.painHold && (
+          <>
+            <p className="callout">Цю вправу призупинено через біль. Калібруй, лише якщо біль минув. Це не медичний висновок: якщо сумніваєшся, звернись до фахівця.</p>
+            <div className="card flush list"><Toggle label="Біль минув, я готовий повернутися" checked={painGone} onChange={setPainGone} /></div>
+          </>
+        )}
+        <ExerciseMedia ex={ex} load={load} />
         <ol className="steps">{ex.technique.map((t) => <li key={t}>{t}</li>)}</ol>
         {ex.safety.map((t) => <p key={t} className="callout">{t}</p>)}
       </>
@@ -168,8 +198,9 @@ function Wizard({ ex }: { ex: Exercise }) {
         <p className="t-body muted">{loadLabel(data, ex, load)}</p>
         <p className="cue">{ex.cue}</p>
         {ex.metric === 'seconds' ? <HoldTimer value={value} onChange={setValue} settings={data.settings} /> : (
-          <><p className="target">Виконай і вкажи кількість правильних повторень</p><Stepper value={value} onChange={setValue} unit="повторень" /></>
+          <><p className="target">Виконай і введи кількість правильних повторень</p><Stepper value={value} onChange={setValue} unit="повторень" /></>
         )}
+        <p className="refs num">{reference ? `Довідка — минулого разу в тесті: ${fmtValue(reference.value, reference.metric)} (${fmtShort(reference.date)})` : 'З цим навантаженням тесту ще не було'}</p>
         <fieldset><legend className="t-label">Умови</legend>
           <div className="card flush list">
             <Toggle label="Повна амплітуда" checked={rom} onChange={setRom} />
@@ -186,12 +217,12 @@ function Wizard({ ex }: { ex: Exercise }) {
     ) : (
       <>
         <div className="card stats">
-          <div className="stat"><b>{value}</b><span>{ex.metric === 'seconds' ? 'секунд у тесті' : 'повторень у тесті'}</span></div>
+          <div className="stat"><b>{value ?? '—'}</b><span>{ex.metric === 'seconds' ? 'секунд у тесті' : 'повторень у тесті'}</span></div>
           <div className="stat"><b>{preview.targets.join('/')}</b><span>робочі цілі</span></div>
         </div>
         <p className="t-body">{loadLabel(data, ex, load)}</p>
         <p className="t-cap">Перші тижні — по 2 підходи. Ціль — стартовий орієнтир ({Math.round((ex.metric === 'seconds' ? CONFIG.calibration.holdFraction : kind === 'submax' ? CONFIG.calibration.submaxFraction : CONFIG.calibration.maxFraction) * 100)}% від результату), а не точний запас повторень.</p>
-        {kind === 'heavier' && preview.fit === 'too-hard' && <p className="callout">Результат збережеться в історії, але програма лишиться на поточному навантаженні.</p>}
+        {verdict && <p className="callout">{verdict.text} Результат збережеться в історії.</p>}
         {preview.fit === 'too-hard' && <p className="callout">Заважко для діапазону {ex.range[0]}–{ex.range[1]}. {other ? `Краще перевірити легше: ${loadLabel(data, ex, other)}.` : 'Легшого варіанта немає: цілі будуть нижчими за діапазон.'}</p>}
         {preview.fit === 'too-easy' && <p className="callout">Результат вищий за діапазон {ex.range[0]}–{ex.range[1]}. {other ? `Варто перевірити важче: ${bandName(data, other.bandId)} (${variantOf(ex, other.variantId)?.name}).` : 'Важчого варіанта поки немає.'}</p>}
         {preview.fit !== 'ok' && other && <button className="btn ghost full" onClick={() => retry(other)}>Перевірити {preview.fit === 'too-hard' ? 'легше' : 'важче'} зараз (після відпочинку)</button>}
@@ -214,16 +245,17 @@ function Wizard({ ex }: { ex: Exercise }) {
         {index > 0 && <button className="btn ghost" onClick={() => setStep(STEPS[index - 1])}>Назад</button>}
         {step === 'result'
           ? (pain ? <button className="btn lime grow xl" onClick={exit}>Закрити</button> : <button className="btn lime grow xl" onClick={save}>Зберегти</button>)
-          : <button className="btn lime grow xl" disabled={step === 'perform' && value < 1 && !pain} onClick={() => setStep(STEPS[index + 1])}>{step === 'perform' ? 'Показати результат' : 'Далі'}</button>}
+          : <button className="btn lime grow xl" disabled={blockedByPain || (step === 'perform' && (value == null || value < 1) && !pain)} onClick={() => setStep(STEPS[index + 1])}>{step === 'perform' ? (value == null && !pain ? 'Введи результат' : 'Показати результат') : 'Далі'}</button>}
       </div>
     </div>
   )
 }
 
-/** Секундомір утримання на позначках часу; відлік 5 с, щоб прийняти позу. */
-function HoldTimer({ value, onChange, settings }: { value: number; onChange: (v: number) => void; settings: Parameters<typeof playCue>[1] }) {
+/** Секундомір утримання на позначках часу; відлік 5 с, щоб прийняти позу. Результат людина вводить сама. */
+function HoldTimer({ value, onChange, settings }: { value: number | null; onChange: (v: number | null) => void; settings: Parameters<typeof playCue>[1] }) {
   const [startAt, setStartAt] = useState<number | null>(null)
   const [now, setNow] = useState(Date.now)
+  const [measured, setMeasured] = useState<number | null>(null)
   const [hidden, setHidden] = useState(false)
   const beeped = useRef(0)
   useEffect(() => {
@@ -236,23 +268,36 @@ function HoldTimer({ value, onChange, settings }: { value: number; onChange: (v:
   const elapsed = startAt == null ? 0 : Math.floor((now - startAt) / 1000)
   useEffect(() => {
     if (startAt != null && elapsed < 0 && elapsed >= -3 && beeped.current !== elapsed) { beeped.current = elapsed; playCue('tick', settings) }
-    if (startAt != null && elapsed === 0 && beeped.current !== 0) { beeped.current = 0; playCue('restDone', settings) }
+    if (startAt != null && elapsed === 0 && beeped.current !== 0) { beeped.current = 0; playCue('holdStart', settings) }
   }, [elapsed, startAt, settings])
 
   if (startAt != null) {
     return (
       <>
         <div className="bigtime" role="timer">{elapsed < 0 ? -elapsed : elapsed}<small>{elapsed < 0 ? 'приготуйся' : 'секунд утримання'}</small></div>
-        <button className="btn outline full xl" onClick={() => { onChange(Math.max(0, elapsed)); setStartAt(null) }}>Стоп</button>
+        <button className="btn outline full xl" onClick={() => { setMeasured(Math.max(0, elapsed)); setStartAt(null); playCue('timedDone', settings) }}>Стоп</button>
       </>
     )
   }
   return (
     <>
-      <button className="btn outline full xl" onClick={() => { unlockAudio(); setHidden(false); beeped.current = -99; setNow(Date.now()); setStartAt(Date.now() + 5000) }}>{value ? 'Заново' : 'Запустити секундомір'}</button>
-      {hidden && <p className="callout">Під час утримання застосунок був у фоні — перевір кількість секунд.</p>}
-      <p className="target">Або вкажи секунди вручну</p>
+      <button className="btn outline full xl" onClick={() => { unlockAudio(); setHidden(false); setMeasured(null); onChange(null); beeped.current = -99; setNow(Date.now()); setStartAt(Date.now() + 5000) }}>{measured != null ? 'Заново' : 'Запустити секундомір'}</button>
+      {measured != null && <p className="target num">Секундомір: <b>{measured} с</b></p>}
+      {hidden && <p className="callout">Під час утримання застосунок був у фоні — показ секундоміра може бути завищений.</p>}
+      <p className="target">Введи, скільки секунд тримав правильну позу</p>
       <Stepper value={value} onChange={onChange} unit="секунд" />
     </>
   )
+}
+
+interface Draft { day: string; step: Step; load: Load | null; testType: 'max' | 'submax'; value: number | null; rom: boolean; tempo: boolean; rested: boolean; notes: string }
+const draftKey = (id: string) => `sport.calibration-draft.${id}`
+function loadDraft(id: string): Draft | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(draftKey(id)) ?? 'null') as Draft | null
+    return d && d.day === toDay() && STEPS.includes(d.step) && (d.value === null || Number.isFinite(d.value)) ? d : null
+  } catch { return null }
+}
+function saveDraft(id: string, d: Draft | null) {
+  try { if (d) localStorage.setItem(draftKey(id), JSON.stringify(d)); else localStorage.removeItem(draftKey(id)) } catch { /* чернетка необов'язкова */ }
 }

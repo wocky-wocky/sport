@@ -4,17 +4,23 @@
  */
 import type { AppData } from '../domain/types.ts'
 import type { Backend } from './backend.ts'
-import { emptyData } from './schema.ts'
+import { emptyData, SCHEMA_VERSION } from './schema.ts'
 import { validateData } from './validate.ts'
-import { isV1, migrateV1, V1_KEY } from './migrate.ts'
+import { isV1, isV2, migrateV1, upgrade, V1_KEY } from './migrate.ts'
 
 export const MIRROR_KEY = 'sport.v2.active'
 export type KeyStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
-export type SaveError = 'quota' | 'conflict' | 'other'
+export type SaveError = 'quota' | 'conflict' | 'other' | 'newer'
+
+const isNewer = (raw: unknown) => !!raw && typeof raw === 'object' && Number((raw as { schemaVersion?: unknown }).schemaVersion) > SCHEMA_VERSION
 export type Loaded =
   | { status: 'ok'; data: AppData; migrated: boolean }
   | { status: 'corrupt'; errors: string[]; raw: unknown }
+  /** Дані записала новіша версія застосунку — стара не повинна їх чіпати. */
+  | { status: 'newer' }
+
+const sameContent = (a: unknown, b: AppData) => JSON.stringify({ ...(a as AppData), revision: 0 }) === JSON.stringify({ ...b, revision: 0 })
 
 export class Repo {
   data: AppData = emptyData()
@@ -36,6 +42,22 @@ export class Repo {
   async load(): Promise<Loaded> {
     const raw = await this.backend.read()
     if (raw != null) {
+      if (isNewer(raw)) return { status: 'newer' }
+      if (isV2(raw)) {
+        const upgraded = validateData(upgrade(raw))
+        if (upgraded.ok) {
+          await this.backend.stash('before-upgrade-v2', raw)
+          const base = (raw as { revision?: number }).revision ?? 0
+          // дзеркало старої версії накладаємо до запису, щоб не загубити активне тренування
+          const data = { ...this.withMirror(upgraded.data), revision: base + 1 }
+          if (!(await this.backend.write(data, base))) return this.load()
+          this.stored = data.revision
+          this.data = data
+          this.mirror.removeItem(MIRROR_KEY)
+          this.emit()
+          return { status: 'ok', data, migrated: false }
+        }
+      }
       const checked = validateData(raw)
       if (!checked.ok) {
         await this.backend.stash(`corrupt-${Date.now()}`, raw)
@@ -99,6 +121,8 @@ export class Repo {
           this.onError('conflict', '')
         }
       } catch (e) {
+        // залишаємо в черзі: наступна зміна чи flush спробує ще раз
+        this.pending ??= data
         const quota = e instanceof Error && (e.name === 'QuotaExceededError' || /quota/i.test(e.message))
         this.onError(quota ? 'quota' : 'other', String(e))
         break
@@ -107,10 +131,18 @@ export class Repo {
     this.writing = null
   }
 
-  async flush() { while (this.writing) await this.writing }
+  async flush() {
+    if (!this.writing && this.pending) this.writing = this.drain()
+    while (this.writing) await this.writing
+  }
+
+  /** Є зміни, які не вдалося записати. */
+  get unsaved() { return !!this.pending && !this.writing }
 
   async reload() {
-    const checked = validateData(await this.backend.read())
+    const raw = await this.backend.read()
+    if (isNewer(raw)) { this.onError('newer', ''); return }
+    const checked = validateData(upgrade(raw))
     if (!checked.ok) return
     this.stored = checked.data.revision
     this.data = checked.data
@@ -121,8 +153,11 @@ export class Repo {
   /** Повна заміна (імпорт, міграція, скидання). Попередні дані зберігаються окремо. */
   async replace(data: AppData) {
     await this.flush()
+    // незаписані старі зміни не повинні згодом перекрити імпорт
+    this.pending = null
     const current = await this.backend.read()
-    if (current != null) await this.backend.stash('before-replace', current)
+    // повторний імпорт того самого не повинен затерти запасну копію власних даних
+    if (current != null && !sameContent(current, data)) await this.backend.stash('before-replace', current)
     const base = current && typeof current === 'object' ? Number((current as AppData).revision) || 0 : 0
     const next = { ...data, revision: base + 1 }
     if (!(await this.backend.write(next, base))) throw new Error('Дані змінились під час запису — спробуйте ще раз')

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { preload3D } from './viewer3d/Exercise3D.tsx'
+import { warmMediaCache } from './media/adapter.ts'
 import { applyUpdate, setNotice, useData, useNotice, type Notice } from './app/store.ts'
 import { interruptIfRunning } from './app/workoutController.ts'
 import Home from './pages/Home.tsx'
@@ -27,6 +28,7 @@ const NOTICE: Record<Exclude<Notice, null>, string> = {
   quota: 'Бракує місця: останні зміни не збереглись. Зроби експорт і звільни пам’ять.',
   conflict: 'Дані змінено в іншій вкладці — завантажено свіжу версію.',
   other: 'Не вдалося зберегти дані. Зроби експорт про всяк випадок.',
+  newer: 'Дані записала новіша версія застосунку. Онови сторінку, перш ніж щось змінювати.',
   migrated: 'Історію з попередньої версії перенесено. Для нової програми пройди калібрування.',
   fallback: 'IndexedDB недоступна: дані зберігаються спрощено, фото не підтримуються.',
   update: 'Є нова версія застосунку.',
@@ -36,7 +38,7 @@ export default function App() {
   const { pathname } = useLocation()
   const data = useData()
   const notice = useNotice()
-  useEffect(() => { preload3D() }, [])
+  useEffect(() => { preload3D(); void warmMediaCache(import.meta.env.BASE_URL) }, [])
   // пішли з екрана тренування (чи перезапустили застосунок деінде) — тренування «перерване»
   // адресу читаємо напряму: стан маршрутизатора оновлюється пізніше за дані
   useEffect(() => { if (!location.hash.startsWith('#/workout')) interruptIfRunning() }, [pathname, data.active?.id])
