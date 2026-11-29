@@ -7,7 +7,7 @@ import { isHarder, isLoadAvailable, isUsableBand, loadKey, stepLoad, suggestLoad
 import { toDay } from '../domain/dates.ts'
 import { allowedSetups, allowedVariants, isLoadAllowed } from '../domain/availability.ts'
 import { CONFIG } from '../domain/config.ts'
-import { applyCalibration, workingTargets } from '../engine/calibration.ts'
+import { applyCalibration, exclusionOf, workingTargets } from '../engine/calibration.ts'
 import { update, useData } from '../app/store.ts'
 import { playCue, unlockAudio } from '../services/audio.ts'
 import { useWakeLock } from '../services/wakeLock.ts'
@@ -136,7 +136,7 @@ function Wizard({ ex }: { ex: Exercise }) {
   const preview = { ...workingTargets(ex, value ?? 0, kind, technique), targets: after.exercises[ex.id]!.targets }
   // пояснення рівно тих рішень, які буде збережено
   const verdicts = after.decisions.slice(data.decisions.length).filter((d) => !['CALIBRATED', 'CALIBRATION_TOO_EASY', 'CALIBRATION_TOO_HARD'].includes(d.code))
-  const reference = [...data.calibrations].reverse().find((c) => c.exerciseId === ex.id && loadKey(c.load) === loadKey(load))
+  const reference = [...data.calibrations].reverse().find((c) => c.exerciseId === ex.id && loadKey(c.load) === loadKey(load) && !exclusionOf(data, c))
   const other = stepLoad(ex, load, data.bands, preview.fit === 'too-hard' ? 'lighter' : 'heavier')
   const bands = data.bands.filter(isUsableBand)
   const variants = allowedVariants(ex)

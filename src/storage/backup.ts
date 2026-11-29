@@ -4,6 +4,7 @@ import type { Backend } from './backend.ts'
 import { SCHEMA_VERSION } from './schema.ts'
 import { validateData } from './validate.ts'
 import { isV1, migrateV1, upgrade } from './migrate.ts'
+import { browserDecoder, isWholeImage, type Decoder } from './images.ts'
 
 export interface Backup {
   format: 'sport-backup'
@@ -19,7 +20,7 @@ function toBase64(bytes: Uint8Array) {
   return btoa(s)
 }
 const isBase64 = (s: unknown) => typeof s === 'string' && s.length > 0 && s.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(s)
-const fromBase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
+const fromBase64 = (s: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 
 export const photoIds = (d: AppData) => [...d.photos.map((p) => p.id), ...d.bands.flatMap((b) => (b.photoId ? [b.photoId] : []))]
 
@@ -62,15 +63,31 @@ export function parseBackup(text: string): Parsed {
 
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i])
 
+export const BAD_PHOTOS = 'Пошкоджені фотографії в копії.'
+
+/** Перевірити, що всі фото — справжні зображення. Нічого не записує. */
+export async function verifyPhotos(photos: Backup['photos'], decode: Decoder = browserDecoder) {
+  const decoded: { id: string; type: string; bytes: Uint8Array<ArrayBuffer> }[] = []
+  for (const p of photos) {
+    try {
+      if (!isBase64(p.base64)) throw new Error('base64')
+      const bytes = fromBase64(p.base64)
+      if (!isWholeImage(bytes, p.type)) throw new Error('структура')
+      await decode(new Blob([bytes], { type: p.type }))
+      decoded.push({ id: p.id, type: p.type, bytes })
+    } catch { throw new Error(BAD_PHOTOS) }
+  }
+  return decoded
+}
+
 /**
  * Записати фото з копії, не змінюючи жодного наявного: якщо під тим самим id лежить інше зображення,
  * нове отримує інший id (посилання в даних оновлюються). Так копія «до імпорту» лишається цілою.
- * При помилці прибираються лише щойно записані, а дані не чіпаються.
+ * Спершу перевіряються всі фото; при помилці запису прибираються щойно записані (`written`).
  */
-export async function restorePhotos(photos: Backup['photos'], backend: Backend, data?: AppData): Promise<AppData | undefined> {
-  const decoded = photos.map((p) => ({ id: p.id, type: p.type, bytes: fromBase64(p.base64) }))
+export async function restorePhotos(photos: Backup['photos'], backend: Backend, data?: AppData, written: string[] = [], decode?: Decoder): Promise<AppData | undefined> {
+  const decoded = await verifyPhotos(photos, decode)
   const renamed = new Map<string, string>()
-  const written: string[] = []
   try {
     for (const p of decoded) {
       let id = p.id
@@ -83,10 +100,21 @@ export async function restorePhotos(photos: Backup['photos'], backend: Backend, 
       if (id !== p.id) renamed.set(p.id, id)
     }
   } catch (e) {
-    for (const id of written) await backend.deleteBlob(id).catch(() => {})
+    await removePhotos(written, backend)
     throw e
   }
   if (!data || !renamed.size) return data
   const to = (id: string) => renamed.get(id) ?? id
   return { ...data, photos: data.photos.map((p) => ({ ...p, id: to(p.id) })), bands: data.bands.map((b) => (b.photoId ? { ...b, photoId: to(b.photoId) } : b)) }
+}
+
+async function removePhotos(ids: string[], backend: Backend) {
+  for (const id of ids) await backend.deleteBlob(id).catch(() => {})
+}
+
+/** Імпорт цілком: фото, потім дані. Якщо дані не записались, нові фото прибираються. */
+export async function importBackup(parsed: { data: AppData; photos: Backup['photos'] }, backend: Backend, replace: (d: AppData) => Promise<void>, decode?: Decoder) {
+  const written: string[] = []
+  const data = (await restorePhotos(parsed.photos, backend, parsed.data, written, decode))!
+  try { await replace(data) } catch (e) { await removePhotos(written, backend); throw e }
 }

@@ -62,7 +62,7 @@ const appData = obj({
   calibrations: arr(obj({
     id, exerciseId, load, at: str, date: day, value: count, metric: oneOf('reps', 'seconds'),
     testType: oneOf('max', 'submax', 'monthly', 'heavier', 'return'), technique: oneOf('good', 'degraded'), notes: str,
-    conditions: obj({ fullRom: bool, controlledTempo: bool, rested: bool }), workoutId: nullable(str),
+    conditions: obj({ fullRom: bool, controlledTempo: bool, rested: bool }), workoutId: nullable(str), excluded: oneOf(undefined, 'blocked', 'equipment'),
   })),
   exercises: record(state),
   history: arr(obj({

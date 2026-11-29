@@ -1,11 +1,17 @@
 /** Низькорівневе сховище. IndexedDB у браузері, пам'ять — у тестах, localStorage — запасний варіант. */
 import type { AppData } from '../domain/types.ts'
 
+/** Назва копії даних, збережених перед заміною. */
+export const PREVIOUS = 'before-replace'
+
 export interface Backend {
   readonly kind: 'indexeddb' | 'localstorage' | 'memory'
   read(): Promise<unknown>
-  /** Атомарний запис: лише якщо в сховищі та ревізія, від якої ми відштовхувались. */
-  write(data: AppData, baseRevision: number): Promise<boolean>
+  /**
+   * Атомарний запис: лише якщо в сховищі та ревізія, від якої ми відштовхувались.
+   * `previous` — копія «до заміни»: зберігається разом із даними або не зберігається нічого.
+   */
+  write(data: AppData, baseRevision: number, previous?: unknown): Promise<boolean>
   /** Копія «про всяк випадок» (перед імпортом, пошкоджені дані). */
   stash(name: string, value: unknown): Promise<void>
   readStash(name: string): Promise<unknown>
@@ -22,9 +28,12 @@ export class MemoryBackend implements Backend {
   stashed = new Map<string, unknown>()
   blobs = new Map<string, Blob>()
   async read() { return this.value == null ? null : structuredClone(this.value) }
-  async write(data: AppData, base: number) {
+  async write(data: AppData, base: number, previous?: unknown) {
     if (this.value != null && revisionOf(this.value) !== base) return false
-    this.value = structuredClone(data); return true
+    const next = structuredClone(data)
+    // копія — єдиний крок, що може не вдатись; дані змінюються лише після неї
+    if (previous !== undefined) await this.stash(PREVIOUS, previous)
+    this.value = next; return true
   }
   async stash(name: string, v: unknown) { this.stashed.set(name, structuredClone(v)) }
   async readStash(name: string) { return this.stashed.has(name) ? structuredClone(this.stashed.get(name)) : null }
@@ -35,13 +44,26 @@ export class MemoryBackend implements Backend {
 
 export class LocalStorageBackend implements Backend {
   readonly kind = 'localstorage' as const
-  private store: Pick<Storage, 'getItem' | 'setItem'>
-  constructor(store: Pick<Storage, 'getItem' | 'setItem'>) { this.store = store }
+  private store: Pick<Storage, 'getItem' | 'setItem'> & Partial<Pick<Storage, 'removeItem'>>
+  constructor(store: Pick<Storage, 'getItem' | 'setItem'> & Partial<Pick<Storage, 'removeItem'>>) { this.store = store }
   async read() { const raw = this.store.getItem('sport.v2'); return raw ? JSON.parse(raw) : null }
-  async write(data: AppData, base: number) {
+  async write(data: AppData, base: number, previous?: unknown) {
     const current = await this.read()
     if (current && revisionOf(current) !== base) return false
-    this.store.setItem('sport.v2', JSON.stringify(data)); return true
+    const key = `sport.stash.${PREVIOUS}`
+    const old = this.store.getItem(key)
+    if (previous !== undefined) this.store.setItem(key, JSON.stringify(previous))
+    try {
+      this.store.setItem('sport.v2', JSON.stringify(data))
+    } catch (e) {
+      // localStorage не має транзакцій: повертаємо стару копію вручну
+      if (previous !== undefined) {
+        this.store.removeItem?.(key)
+        if (old != null) this.store.setItem(key, old)
+      }
+      throw e
+    }
+    return true
   }
   async stash(name: string, v: unknown) { this.store.setItem(`sport.stash.${name}`, JSON.stringify(v)) }
   async readStash(name: string) {
@@ -80,16 +102,25 @@ export class IdbBackend implements Backend {
 
   private store(name: string, mode: IDBTransactionMode = 'readonly') { return this.db.transaction(name, mode).objectStore(name) }
   async read() { return (await done(this.store('main').get('data'))) ?? null }
-  async write(data: AppData, base: number) {
-    const t = this.db.transaction('main', 'readwrite')
+  async write(data: AppData, base: number, previous?: unknown) {
+    // одна транзакція на обидва сховища: помилка будь-якого запису скасовує все
+    const t = this.db.transaction(['main', 'stash'], 'readwrite')
     const s = t.objectStore('main')
     let ok = true
+    let thrown: unknown
     const get = s.get('data')
     get.onsuccess = () => {
-      if (get.result && revisionOf(get.result) !== base) ok = false
-      else s.put(data, 'data')
+      if (get.result && revisionOf(get.result) !== base) { ok = false; return }
+      try {
+        if (previous !== undefined) t.objectStore('stash').put(previous, PREVIOUS)
+        s.put(data, 'data')
+      } catch (e) {
+        // синхронна помилка запису: скасовуємо все, зокрема вже поставлену в чергу копію
+        thrown = e
+        t.abort()
+      }
     }
-    await committed(t)
+    await committed(t).catch((e) => { throw thrown ?? e })
     return ok
   }
   private async put(store: string, key: string, value: unknown) {

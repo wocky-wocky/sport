@@ -87,6 +87,15 @@ expect.ux3 = {
   'без помилок сторінки': (r) => r.errors.length === 0,
 }
 
+expect.ux31 = {
+  'справжній декодер відхиляє підроблене фото до запису': (r) => r.photos.fakeRejected === 1 && r.photos.confirm === 0 && r.photos.blobsAfterFake === r.photos.blobsBefore,
+  'справжні JPEG і PNG імпортуються': (r) => r.photos.goodImported && r.photos.blobsAfterGood === r.photos.blobsBefore + 2,
+  'IndexedDB: помилка запису копії скасовує все': (r) => r.atomic.stash.failed === 1 && r.atomic.stash.unchanged,
+  'IndexedDB: помилка запису даних скасовує і копію': (r) => r.atomic.data.failed === 1 && r.atomic.data.unchanged,
+  'після помилки імпорт і відновлення працюють': (r) => r.atomic.recovered,
+  'без помилок сторінки': (r) => r.errors.length === 0,
+}
+
 const profiles = await makeProfiles()
 const browser = await chromium.launch({ executablePath: EXE })
 let failed = 0, total = 0

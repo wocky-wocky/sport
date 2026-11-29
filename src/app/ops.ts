@@ -46,7 +46,9 @@ export function saveBand(d: AppData, band: Band, replaced = false, at = new Date
         decisions.push(makeDecision({ id: `band-${band.id}-${at.getTime()}`, at: at.toISOString(), date: toDay(at), exerciseId: s.exerciseId, workoutId: null }, 'EQUIPMENT_CHANGED', band.name))
       } else if (s.pendingTest?.load.bandId === band.id) exercises[s.exerciseId] = { ...s, pendingTest: null }
     }
-    next = { ...next, exercises, decisions }
+    // старі результати лишаються в історії, але з новою гумою не порівнюються
+    const calibrations = next.calibrations.map((c) => (c.load.bandId === band.id && !c.excluded ? { ...c, excluded: 'equipment' as const } : c))
+    next = { ...next, exercises, decisions, calibrations }
   }
   return dropStaleTests(next)
 }

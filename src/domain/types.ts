@@ -84,6 +84,8 @@ export interface CalibrationRecord {
   technique: Technique
   notes: string
   workoutId: string | null
+  /** Не порівнюється: тест заблоковано через біль або гуму після нього замінили. */
+  excluded?: 'blocked' | 'equipment'
 }
 
 export interface PendingTest { load: Load; reason: 'heavier' | 'lighter' }

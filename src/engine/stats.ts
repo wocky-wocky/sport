@@ -3,7 +3,7 @@ import type { AppData, Day, ExerciseId, Load, MuscleId } from '../domain/types.t
 import { getExercise } from '../domain/catalog.ts'
 import { loadKey } from '../domain/load.ts'
 import { addDays, weekStart } from '../domain/dates.ts'
-import { isComparableMax, isSuitableTest } from './calibration.ts'
+import { exclusionOf, isComparableMax, isSuitableTest } from './calibration.ts'
 
 export interface Point { date: Day; value: number; valid: boolean; note?: string }
 export interface LoadSeries {
@@ -30,7 +30,9 @@ export function exerciseSeries(data: AppData, id: ExerciseId): LoadSeries[] {
   }
   for (const c of data.calibrations) {
     if (c.exerciseId !== id) continue
-    add(c.load, 'tests', { date: c.date, value: c.value, valid: isComparableMax(c), note: c.testType === 'submax' ? 'із запасом' : isSuitableTest(c) ? undefined : 'не в залік' })
+    const excluded = exclusionOf(data, c)
+    const note = excluded === 'equipment' ? 'стара гума' : excluded ? 'не в залік' : c.testType === 'submax' ? 'із запасом' : isSuitableTest(c) ? undefined : 'не в залік'
+    add(c.load, 'tests', { date: c.date, value: c.value, valid: isComparableMax(c) && !excluded, note })
   }
   for (const h of data.history) for (const s of h.sets) if (s.exerciseId === id && s.kind === 'work') add(s.load, 'work', { date: h.date, value: s.value, valid: true })
   const sorted = (m: Map<Day, Point>) => [...m.values()].sort((a, b) => a.date.localeCompare(b.date))
@@ -85,7 +87,7 @@ export function loadHistory(data: AppData, id: ExerciseId) {
   const rejected = new Set(data.decisions.filter((d) => d.code.startsWith('HEAVIER_REJECTED') && d.exerciseId === id)
     .map((d) => d.id.split(':').slice(0, -2).join(':')))
   let prev = ''
-  return data.calibrations.filter((c) => c.exerciseId === id && !rejected.has(c.id)).flatMap((c) => {
+  return data.calibrations.filter((c) => c.exerciseId === id && !rejected.has(c.id) && exclusionOf(data, c) !== 'blocked').flatMap((c) => {
     const key = loadKey(c.load)
     if (key === prev) return []
     prev = key

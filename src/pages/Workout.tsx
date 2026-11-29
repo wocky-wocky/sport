@@ -4,7 +4,7 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import type { ActiveWorkout, AppData, ExerciseFeedback, Load } from '../domain/types.ts'
 import { getExercise } from '../domain/catalog.ts'
 import { loadKey } from '../domain/load.ts'
-import { isSuitableTest } from '../engine/calibration.ts'
+import { comparableMaxes, exclusionOf } from '../engine/calibration.ts'
 import { currentItem, elapsedSec, equipmentChange, isTimed, plannedSets, remainingSec, setKey, setsIn, targetOf } from '../workout/machine.ts'
 import { discardWorkout, dispatch, postponeCurrentTest, useWorkoutClock } from '../app/workoutController.ts'
 import { useData } from '../app/store.ts'
@@ -31,9 +31,9 @@ function references(data: AppData, w: ActiveWorkout) {
     const s = sets.find((x) => x.setIndex === w.setIndex) ?? sets[sets.length - 1]
     if (s) workout = { value: s.value, date: data.history[i].date }
   }
-  const tests = data.calibrations.filter((c) => c.exerciseId === item.exerciseId && same(c.load))
+  const tests = data.calibrations.filter((c) => c.exerciseId === item.exerciseId && same(c.load) && !exclusionOf(data, c))
   const calibration = tests[tests.length - 1] ?? null
-  const controlMax = tests.filter(isSuitableTest).reduce<(typeof tests)[number] | null>((a, c) => (!a || c.value > a.value ? c : a), null)
+  const controlMax = comparableMaxes(data, item.exerciseId, loadKey(item.load)).reduce<(typeof tests)[number] | null>((a, c) => (!a || c.value > a.value ? c : a), null)
   return { workout, calibration, controlMax }
 }
 

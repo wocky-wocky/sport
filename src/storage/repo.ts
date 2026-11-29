@@ -3,7 +3,7 @@
  * синхронне дзеркало активного тренування (на випадок, якщо браузер уб'є сторінку до запису в БД).
  */
 import type { AppData } from '../domain/types.ts'
-import type { Backend } from './backend.ts'
+import { PREVIOUS, type Backend } from './backend.ts'
 import { emptyData, SCHEMA_VERSION } from './schema.ts'
 import { validateData } from './validate.ts'
 import { photoIds } from './backup.ts'
@@ -158,7 +158,7 @@ export class Repo {
 
   /** Копія, збережена перед останньою заміною даних: перевірена, але ще не застосована. */
   async previousCopy(): Promise<PreviousCopy | null> {
-    const raw = await this.backend.readStash('before-replace')
+    const raw = await this.backend.readStash(PREVIOUS)
     if (raw == null) return null
     // копії UX.2 зберігались без дати
     const { backupSavedAt, ...content } = (typeof raw === 'object' ? raw : {}) as Record<string, unknown>
@@ -171,23 +171,32 @@ export class Repo {
     return { ok: true, savedAt, data: checked.data, missingPhotos }
   }
 
-  /** Повна заміна (імпорт, міграція, відновлення, скидання). Попередні дані зберігаються окремо. */
+  /**
+   * Повна заміна (імпорт, міграція, відновлення, скидання). Нові дані й копія попередніх записуються
+   * разом. Якщо метод кинув помилку — не змінилось нічого, і незаписані зміни лишаються в черзі.
+   */
   async replace(data: AppData) {
     await this.flush()
     // незаписані старі зміни не повинні згодом перекрити імпорт
+    const unsaved = this.pending
     this.pending = null
-    const current = await this.backend.read()
-    const base = current && typeof current === 'object' ? Number((current as AppData).revision) || 0 : 0
-    const next = { ...data, revision: base + 1 }
-    // повторний імпорт того самого не повинен затерти запасну копію власних даних
-    const keep = current != null && !sameContent(current, data) ? { ...(current as object), backupSavedAt: new Date().toISOString() } : null
-    // спершу окрема копія; попередня запасна замінюється лише після вдалого запису
-    if (keep) await this.backend.stash('before-replace-pending', keep)
-    if (!(await this.backend.write(next, base))) throw new Error('Дані змінились під час запису — спробуйте ще раз')
-    if (keep) await this.backend.stash('before-replace', keep)
-    this.stored = next.revision
-    this.data = next
-    this.mirror.removeItem(MIRROR_KEY)
-    this.emit()
+    try {
+      const current = await this.backend.read()
+      const base = current && typeof current === 'object' ? Number((current as AppData).revision) || 0 : 0
+      const next = { ...data, revision: base + 1 }
+      // якщо щось не записалось, найсвіжіший стан — у пам'яті, а не в сховищі
+      const before = unsaved ? this.data : current
+      // повторний імпорт того самого не повинен затерти запасну копію власних даних
+      const previous = before != null && !sameContent(before, data) ? { ...(before as object), backupSavedAt: new Date().toISOString() } : undefined
+      if (!(await this.backend.write(next, base, previous))) throw new Error('Дані змінились під час запису — спробуйте ще раз')
+      this.pending = null
+      this.stored = next.revision
+      this.data = next
+      this.mirror.removeItem(MIRROR_KEY)
+      this.emit()
+    } catch (e) {
+      this.pending ??= unsaved
+      throw e
+    }
   }
 }

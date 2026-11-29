@@ -51,13 +51,26 @@ export const freshProgress = () => ({
   painReturn: false, provisional: false,
 }) satisfies Partial<ExerciseState>
 
-/** Останні (до двох) повні звичайні тренування з цим навантаженням: true — усі виконані; null — даних нема. */
+/** Чому запис тесту не бере участі в порівняннях (позначка в записі або рішення давніших версій). */
+export const exclusionOf = (data: Pick<AppData, 'decisions'>, r: CalibrationRecord): CalibrationRecord['excluded'] | null =>
+  r.excluded ?? (data.decisions.some((d) => d.id === `${r.id}:${r.exerciseId}:PAIN_CALIBRATION_BLOCKED`) ? 'blocked' : null)
+
+/** Зіставні максимуми навантаження: придатні, не «із запасом», не заблоковані й на тій самій гумі. */
+export const comparableMaxes = (data: Pick<AppData, 'calibrations' | 'decisions'>, id: CalibrationRecord['exerciseId'], key: string) =>
+  data.calibrations.filter((c) => c.exerciseId === id && loadKey(c.load) === key && isComparableMax(c) && !exclusionOf(data, c))
+
+/**
+ * Останні (до двох) придатні виконання цим навантаженням: повне звичайне тренування без болю, втоми
+ * та порушень техніки, вправа виконана повністю. true — усі успішні; null — даних нема.
+ */
 export function recentWorkSuccess(data: AppData, id: CalibrationRecord['exerciseId'], key: string): boolean | null {
   const seen: boolean[] = []
   for (let i = data.history.length - 1; i >= 0 && seen.length < 2; i--) {
     const h = data.history[i]
+    if (h.mode !== 'full' || h.endedEarly || h.wellbeing === 'tired') continue
     for (const [index, item] of h.items.entries()) {
       if (item.exerciseId !== id || item.kind !== 'work' || item.adjust < 1 || loadKey(item.load) !== key) continue
+      if (h.feedback[id]?.pain || h.feedback[id]?.technique === 'degraded') continue
       const sets = h.sets.filter((s) => s.itemIndex === index)
       if (sets.length >= item.targets.length) seen.push(sets.every((s) => s.value >= (s.target ?? 0)))
     }
@@ -83,7 +96,7 @@ function controlTest(data: AppData, prev: ExerciseState, record: CalibrationReco
     return { state, codes }
   }
   const key = loadKey(record.load)
-  const comparable = data.calibrations.filter((c) => c.exerciseId === ex.id && loadKey(c.load) === key && isComparableMax(c))
+  const comparable = comparableMaxes(data, ex.id, key)
   const last = comparable[comparable.length - 1]
   const before = comparable[comparable.length - 2]
   const decline = last ? last.value - record.value : 0
@@ -145,7 +158,8 @@ export function applyCalibration(data: AppData, record: CalibrationRecord): AppD
   const usableNow = !!prev && !prev.needsRecalibration && isLoadAllowed(ex, prev.load) && isLoadAvailable(ex, prev.load, data.bands)
   if (prev && (prev.painHold || (prev.painReturn && usableNow))) {
     say('PAIN_CALIBRATION_BLOCKED')
-    return done(prev)
+    // результат лишається в історії, але не бере участі в порівняннях і рекордах
+    return { ...done(prev), calibrations: [...data.calibrations, { ...record, excluded: 'blocked' }] }
   }
 
   const changesLoad = !!prev && loadKey(prev.load) !== loadKey(record.load)

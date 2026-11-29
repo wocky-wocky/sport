@@ -20,7 +20,7 @@ import { MemoryBackend } from '../src/storage/backend.ts'
 import { Repo, type KeyStore } from '../src/storage/repo.ts'
 import { buildBackup, parseBackup, restorePhotos } from '../src/storage/backup.ts'
 import { validateData } from '../src/storage/validate.ts'
-import { calibrate, calibrateDay, record, session, withBands } from './fixtures.ts'
+import { calibrate, calibrateDay, png, record, session, withBands } from './fixtures.ts'
 
 const D = '2026-03-02'
 const E = CONFIG.breaks.easeFactor
@@ -282,8 +282,8 @@ test('оцінка вправи має пріоритет над загальн�
 })
 
 // ── §6 копії ──
-const withPhoto = async (b: MemoryBackend, id: string, bytes: number[], d: AppData) => {
-  await b.putBlob(id, new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' }))
+const withPhoto = async (b: MemoryBackend, id: string, bytes: Uint8Array, d: AppData) => {
+  await b.putBlob(id, new Blob([new Uint8Array(bytes)], { type: 'image/png' }))
   return { ...d, photos: [{ id, date: D, view: 'front' as const }] }
 }
 const bytesOf = async (b: MemoryBackend, id: string) => [...new Uint8Array(await (await b.getBlob(id))!.arrayBuffer())]
@@ -291,15 +291,15 @@ const bytesOf = async (b: MemoryBackend, id: string) => [...new Uint8Array(await
 test('відновлення копії перед імпортом: опис, перевірка, повернення даних і фото', async () => {
   const b = new MemoryBackend(), repo = new Repo(b, new Keys()); await repo.load()
   assert.equal(await repo.previousCopy(), null)
-  const own = await withPhoto(b, 'ph', [1, 2, 3], session(seasoned(), 'upper', D))
+  const own = await withPhoto(b, 'ph', png(1, 2, 3), session(seasoned(), 'upper', D))
   repo.update(() => ({ ...own, revision: 0 })); await repo.flush()
   const other = new MemoryBackend()
-  const incoming = await withPhoto(other, 'ph', [9, 9, 9], calibrateDay(withBands(), 'lower', D))
+  const incoming = await withPhoto(other, 'ph', png(9, 9, 9), calibrateDay(withBands(), 'lower', D))
   const parsed = parseBackup(JSON.stringify(await buildBackup(incoming, other, true)))
   assert.ok(parsed.ok)
   const data = (await restorePhotos(parsed.photos, b, parsed.data))!
   assert.notEqual(data.photos[0].id, 'ph', 'чуже фото з тим самим id отримує інший')
-  assert.deepEqual(await bytesOf(b, 'ph'), [1, 2, 3])
+  assert.deepEqual(await bytesOf(b, 'ph'), [...png(1, 2, 3)])
   await repo.replace(data)
   const copy = (await repo.previousCopy())!
   assert.ok(copy.ok)
@@ -308,7 +308,7 @@ test('відновлення копії перед імпортом: опис, �
   assert.equal(repo.data.history.length, 0, 'перегляд копії нічого не змінює')
   await repo.replace(copy.data)
   assert.equal(repo.data.history.length, 1)
-  assert.deepEqual(await bytesOf(b, repo.data.photos[0].id), [1, 2, 3])
+  assert.deepEqual(await bytesOf(b, repo.data.photos[0].id), [...png(1, 2, 3)])
   const swapped = (await repo.previousCopy())!
   assert.ok(swapped.ok && swapped.data.calibrations.length === 4, 'замінені дані (чотири калібрування низу) стали новою копією')
 })
@@ -338,7 +338,7 @@ test('пошкоджена копія не застосовується', async 
 
 test('пошкоджений base64 і помилка запису фото відхиляються без наслідків', async () => {
   const source = new MemoryBackend()
-  const data = await withPhoto(source, 'p1', [1, 2, 3, 4, 5], seasoned())
+  const data = await withPhoto(source, 'p1', png(4, 5, 6), seasoned())
   const backup = await buildBackup(data, source, true)
   for (const base64 of ['@@@@', 'AAA', '', 'AA=A', 'AAAA AAAA']) {
     assert.equal(parseBackup(JSON.stringify({ ...backup, photos: [{ ...backup.photos[0], base64 }] })).ok, false, base64)

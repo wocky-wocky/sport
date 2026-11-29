@@ -4,7 +4,7 @@ import type { Settings as S } from '../domain/types.ts'
 import { toDay } from '../domain/dates.ts'
 import type { Cue } from '../workout/cues.ts'
 import { EXERCISES } from '../domain/catalog.ts'
-import { buildBackup, parseBackup, photoIds, restorePhotos, type Parsed } from '../storage/backup.ts'
+import { BAD_PHOTOS, buildBackup, importBackup, parseBackup, photoIds, verifyPhotos, type Parsed } from '../storage/backup.ts'
 import { repo, update, useData } from '../app/store.ts'
 import type { PreviousCopy } from '../storage/repo.ts'
 import { audioSupported, playCue, unlockAudio, vibrationSupported } from '../services/audio.ts'
@@ -150,15 +150,15 @@ function Backup() {
     setPending(null); setMessage('')
     if (!file) return
     const parsed = parseBackup(await file.text())
-    if (parsed.ok) setPending(parsed)
-    else setMessage(parsed.error)
+    if (!parsed.ok) return setMessage(parsed.error)
+    try { await verifyPhotos(parsed.photos) } catch { return setMessage(BAD_PHOTOS) }
+    setPending(parsed)
   }
   const restore = async () => {
     if (!pending) return
     setBusy(true)
     try {
-      const data = await restorePhotos(pending.photos, repo.backend, pending.data)
-      await repo.replace(data!)
+      await importBackup(pending, repo.backend, (d) => repo.replace(d))
       setMessage('Дані відновлено. Попередній стан збережено: його можна повернути нижче.')
       setPending(null)
     } catch (e) { setMessage(`Імпорт не вдався, поточні дані не змінено: ${e instanceof Error ? e.message : e}`) }

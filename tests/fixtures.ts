@@ -8,6 +8,7 @@ import { createWorkout, reduce, currentItem, setKey, targetOf, isTimed, type Wor
 import { finalizeWorkout } from '../src/workout/finalize.ts'
 import { buildPlan } from '../src/engine/planner.ts'
 import { fromDay } from '../src/domain/dates.ts'
+import { crc32, deflateSync } from 'node:zlib'
 
 export const band = (id: string, extra: Partial<Band> = {}): Band => ({
   id, name: `FIXTURE ${id}`, color: '#888888', maker: '', lengthCm: null, lengthKind: 'unknown', widthMm: null, thicknessMm: null,
@@ -62,4 +63,22 @@ export function session(data: AppData, type: 'upper' | 'lower', date: Day, value
   const start = at(date)
   const { w } = play(createWorkout(opts.id ?? `w-${date}-${++seq}`, plan, 10, start), value, start)
   return finalizeWorkout({ ...data, active: w })
+}
+
+/** Справжнє PNG-зображення 1×1 заданого кольору. */
+export function png(r: number, g = 0, b = 0): Uint8Array {
+  const chunk = (type: string, data: Uint8Array) => {
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data])
+    const out = Buffer.alloc(body.length + 8)
+    out.writeUInt32BE(data.length, 0)
+    body.copy(out, 4)
+    out.writeUInt32BE(crc32(body) >>> 0, body.length + 4)
+    return out
+  }
+  const head = Buffer.alloc(13)
+  head.writeUInt32BE(1, 0); head.writeUInt32BE(1, 4); head[8] = 8; head[9] = 2
+  return new Uint8Array(Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', head), chunk('IDAT', deflateSync(Buffer.from([0, r, g, b]))), chunk('IEND', Buffer.alloc(0)),
+  ]))
 }

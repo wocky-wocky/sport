@@ -9,7 +9,7 @@ import { emptyData } from '../src/storage/schema.ts'
 import { createWorkout, reduce } from '../src/workout/machine.ts'
 import { buildPlan } from '../src/engine/planner.ts'
 import { moveBand, removeBand, reminders } from '../src/app/ops.ts'
-import { calibrate, calibrateDay, session, withBands } from './fixtures.ts'
+import { calibrate, calibrateDay, png, session, withBands } from './fixtures.ts'
 
 class Keys implements KeyStore {
   m = new Map<string, string>()
@@ -91,14 +91,14 @@ test('нестача місця повідомляється', async () => {
 
 test('експорт та імпорт з фото', async () => {
   const b = new MemoryBackend()
-  await b.putBlob('p1', new Blob([new Uint8Array([1, 2, 3, 250])], { type: 'image/jpeg' }))
+  await b.putBlob('p1', new Blob([new Uint8Array(png(1, 2, 3))], { type: 'image/png' }))
   const data = { ...busy(), photos: [{ id: 'p1', date: '2026-03-02', view: 'front' as const }] }
   const text = JSON.stringify(await buildBackup(data, b, true))
   const parsed = parseBackup(text)
   assert.ok(parsed.ok, parsed.ok ? '' : parsed.error)
   assert.deepEqual(parsed.data, data)
   const target = new MemoryBackend(); await restorePhotos(parsed.photos, target)
-  assert.deepEqual([...new Uint8Array(await (await target.getBlob('p1'))!.arrayBuffer())], [1, 2, 3, 250])
+  assert.deepEqual([...new Uint8Array(await (await target.getBlob('p1'))!.arrayBuffer())], [...png(1, 2, 3)])
   assert.equal(parseBackup(JSON.stringify(await buildBackup(data, b, false))).ok, true)
 })
 

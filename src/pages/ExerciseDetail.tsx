@@ -5,6 +5,7 @@ import { toDay } from '../domain/dates.ts'
 import { isLoadAllowed } from '../domain/availability.ts'
 import { exerciseSeries } from '../engine/stats.ts'
 import { testDueDate } from '../engine/planner.ts'
+import { exclusionOf } from '../engine/calibration.ts'
 import { resumeAfterPain } from '../app/ops.ts'
 import { update, useData } from '../app/store.ts'
 import ExerciseMedia from '../media/ExerciseMedia.tsx'
@@ -92,7 +93,7 @@ export default function ExerciseDetail() {
           <div className="card flush list">
             {calibrations.map((c) => (
               <Row key={c.id} title={`${fmtValue(c.value, c.metric)} · ${KIND[c.testType]}`}
-                sub={`${fmtDate(c.date)} · ${loadLabel(data, ex, c.load)}${c.technique === 'degraded' || !c.conditions.fullRom || !c.conditions.controlledTempo ? ' · техніка порушена' : ''}${!c.conditions.rested ? ' · без відпочинку' : ''}${c.notes ? ` · ${c.notes}` : ''}`} />
+                sub={`${fmtDate(c.date)} · ${loadLabel(data, ex, c.load)}${c.technique === 'degraded' || !c.conditions.fullRom || !c.conditions.controlledTempo ? ' · техніка порушена' : ''}${!c.conditions.rested ? ' · без відпочинку' : ''}${exclusionOf(data, c) === 'blocked' ? ' · не в залік (біль)' : exclusionOf(data, c) === 'equipment' ? ' · стара гума' : ''}${c.notes ? ` · ${c.notes}` : ''}`} />
             ))}
           </div>
         </Section>
