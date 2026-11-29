@@ -1,0 +1,35 @@
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import { VitePWA } from 'vite-plugin-pwa'
+
+// GitHub Pages віддає сайт з /sport/, локально — з кореня
+const base = process.env.GITHUB_ACTIONS ? '/sport/' : '/'
+
+export default defineConfig({
+  base,
+  server: { allowedHosts: true },
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,glb,webp}'], maximumFileSizeToCacheInBytes: 4 * 1024 * 1024 },
+      manifest: {
+        name: 'Sport',
+        short_name: 'Sport',
+        description: 'Тренування з фітнес-резинками та прогрес',
+        lang: 'uk',
+        start_url: base,
+        scope: base,
+        display: 'standalone',
+        background_color: '#1D1B1C',
+        theme_color: '#C8FA3D',
+        icons: [
+          { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
+        ],
+      },
+    }),
+  ],
+})
