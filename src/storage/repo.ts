@@ -6,13 +6,15 @@ import type { AppData } from '../domain/types.ts'
 import type { Backend } from './backend.ts'
 import { emptyData, SCHEMA_VERSION } from './schema.ts'
 import { validateData } from './validate.ts'
-import { isV1, isV2, migrateV1, upgrade, V1_KEY } from './migrate.ts'
+import { photoIds } from './backup.ts'
+import { isV1, isV2, isV3, migrateV1, upgrade, V1_KEY } from './migrate.ts'
 
 export const MIRROR_KEY = 'sport.v2.active'
 export type KeyStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 export type SaveError = 'quota' | 'conflict' | 'other' | 'newer'
 
+const isOld = (raw: unknown) => isV2(raw) || isV3(raw)
 const isNewer = (raw: unknown) => !!raw && typeof raw === 'object' && Number((raw as { schemaVersion?: unknown }).schemaVersion) > SCHEMA_VERSION
 export type Loaded =
   | { status: 'ok'; data: AppData; migrated: boolean }
@@ -21,6 +23,10 @@ export type Loaded =
   | { status: 'newer' }
 
 const sameContent = (a: unknown, b: AppData) => JSON.stringify({ ...(a as AppData), revision: 0 }) === JSON.stringify({ ...b, revision: 0 })
+
+export type PreviousCopy =
+  | { ok: true; savedAt: string | null; data: AppData; missingPhotos: number }
+  | { ok: false; savedAt: string | null; error: string }
 
 export class Repo {
   data: AppData = emptyData()
@@ -43,10 +49,10 @@ export class Repo {
     const raw = await this.backend.read()
     if (raw != null) {
       if (isNewer(raw)) return { status: 'newer' }
-      if (isV2(raw)) {
+      if (isOld(raw)) {
         const upgraded = validateData(upgrade(raw))
         if (upgraded.ok) {
-          await this.backend.stash('before-upgrade-v2', raw)
+          await this.backend.stash(`before-upgrade-v${(raw as { schemaVersion: number }).schemaVersion}`, raw)
           const base = (raw as { revision?: number }).revision ?? 0
           // дзеркало старої версії накладаємо до запису, щоб не загубити активне тренування
           const data = { ...this.withMirror(upgraded.data), revision: base + 1 }
@@ -150,17 +156,35 @@ export class Repo {
     this.emit()
   }
 
-  /** Повна заміна (імпорт, міграція, скидання). Попередні дані зберігаються окремо. */
+  /** Копія, збережена перед останньою заміною даних: перевірена, але ще не застосована. */
+  async previousCopy(): Promise<PreviousCopy | null> {
+    const raw = await this.backend.readStash('before-replace')
+    if (raw == null) return null
+    // копії UX.2 зберігались без дати
+    const { backupSavedAt, ...content } = (typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+    const savedAt = typeof backupSavedAt === 'string' ? backupSavedAt : null
+    if (isNewer(content)) return { ok: false, savedAt, error: 'Копію створено новішою версією застосунку.' }
+    const checked = validateData(upgrade(content))
+    if (!checked.ok) return { ok: false, savedAt, error: `Копія пошкоджена: ${checked.errors.slice(0, 3).join('; ')}` }
+    let missingPhotos = 0
+    for (const id of photoIds(checked.data)) if (!(await this.backend.getBlob(id).catch(() => null))) missingPhotos++
+    return { ok: true, savedAt, data: checked.data, missingPhotos }
+  }
+
+  /** Повна заміна (імпорт, міграція, відновлення, скидання). Попередні дані зберігаються окремо. */
   async replace(data: AppData) {
     await this.flush()
     // незаписані старі зміни не повинні згодом перекрити імпорт
     this.pending = null
     const current = await this.backend.read()
-    // повторний імпорт того самого не повинен затерти запасну копію власних даних
-    if (current != null && !sameContent(current, data)) await this.backend.stash('before-replace', current)
     const base = current && typeof current === 'object' ? Number((current as AppData).revision) || 0 : 0
     const next = { ...data, revision: base + 1 }
+    // повторний імпорт того самого не повинен затерти запасну копію власних даних
+    const keep = current != null && !sameContent(current, data) ? { ...(current as object), backupSavedAt: new Date().toISOString() } : null
+    // спершу окрема копія; попередня запасна замінюється лише після вдалого запису
+    if (keep) await this.backend.stash('before-replace-pending', keep)
     if (!(await this.backend.write(next, base))) throw new Error('Дані змінились під час запису — спробуйте ще раз')
+    if (keep) await this.backend.stash('before-replace', keep)
     this.stored = next.revision
     this.data = next
     this.mirror.removeItem(MIRROR_KEY)

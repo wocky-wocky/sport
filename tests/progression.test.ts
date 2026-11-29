@@ -104,7 +104,9 @@ test('місячний тест: через 30 днів, один за трен�
   const after = session(d, 'upper', addDays(D, 30), (t, w) => (w.plan.items[w.itemIndex].kind === 'test' ? 99 : t!))
   assert.equal(after.exercises[id]!.targets[0] <= d.exercises[id]!.targets[0] + 3, true)
   assert.equal(after.exercises[id]!.lastCalibrationDate, addDays(D, 30))
-  assert.ok(codes(after).includes('MONTHLY_RECALIBRATED'))
+  // UX.3: контрольний тест не перераховує цілі за формулою
+  assert.deepEqual(codes(after).filter((c) => c.startsWith('CONTROL')), ['CONTROL_CONFIRMED'])
+  assert.deepEqual(after.exercises[id]!.targets, d.exercises[id]!.targets)
 })
 
 test('перерва >14 днів: тимчасово легше, постійні цілі не змінюються, тест не ставиться', () => {

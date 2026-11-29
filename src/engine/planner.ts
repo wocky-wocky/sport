@@ -3,6 +3,7 @@ import type { AppData, Day, DayType, Exercise, ExerciseState, Load, ReasonCode, 
 import { CONFIG } from '../domain/config.ts'
 import { exercisesFor, getExercise } from '../domain/catalog.ts'
 import { isLoadAvailable } from '../domain/load.ts'
+import { isLoadAllowed } from '../domain/availability.ts'
 import { addDays, daysBetween } from '../domain/dates.ts'
 import { floorFor } from './calibration.ts'
 import { reason } from './reasons.ts'
@@ -52,19 +53,17 @@ function workItem(data: AppData, ex: Exercise, s: ExerciseState, mode: 'full' | 
   if (gap > B.recalibrateAfterDays) codes.push('RETURN_RECALIBRATE')
   else if (gap > B.easeAfterDays) codes.push('RETURN_REDUCED')
   else if (adjust < 1) {
-    // тимчасове полегшення без нової перерви: після болю або проміжна сходинка
-    codes.push(lastPainDecision(data, ex.id) === 'PAIN_RESUMED' ? 'PAIN_CHECK' : 'RETURN_RAMP')
+    // тимчасове полегшення без нової перерви: після болю, слабкого тесту чи проміжна сходинка
+    codes.push(s.painReturn ? 'PAIN_CHECK' : 'RETURN_RAMP')
     if (s.recalibrationAdvised) codes.push('RETURN_RECALIBRATE')
   }
+  if (s.painReturn && !codes.includes('PAIN_CHECK')) codes.push('PAIN_CHECK')
   if (adaptation && ex.sets > CONFIG.adaptation.sets) codes.push('ADAPTATION')
   return {
     exerciseId: ex.id, kind: 'work', testType: null, load: s.load, targets,
     restSec: restFor(ex, data) + s.restBonusSec, adjust, adaptation, reasons: codes.map(reason),
   }
 }
-
-const lastPainDecision = (data: AppData, id: Exercise['id']) =>
-  [...data.decisions].reverse().find((d) => d.exerciseId === id && (d.code === 'PAIN_HOLD' || d.code === 'PAIN_RESUMED'))?.code
 
 export function estimateSec(plan: Pick<WorkoutPlan, 'items' | 'warmupSec'>, prepSec: number = T.prepSec) {
   let total = plan.warmupSec
@@ -96,6 +95,7 @@ export function buildPlan(data: AppData, type: DayType, mode: 'full' | 'short', 
     if (!s) { excluded.push({ exerciseId: ex.id, code: 'UNCALIBRATED' }); continue }
     if (s.painHold) { excluded.push({ exerciseId: ex.id, code: 'PAIN_PAUSED' }); continue }
     if (s.needsRecalibration) { excluded.push({ exerciseId: ex.id, code: 'NEEDS_RECALIBRATION' }); continue }
+    if (!isLoadAllowed(ex, s.load)) { excluded.push({ exerciseId: ex.id, code: 'VARIANT_HIDDEN' }); continue }
     if (!isLoadAvailable(ex, s.load, data.bands)) { excluded.push({ exerciseId: ex.id, code: 'BAND_UNAVAILABLE' }); continue }
     items.push(workItem(data, ex, s, mode, today))
   }
@@ -109,10 +109,10 @@ export function buildPlan(data: AppData, type: DayType, mode: 'full' | 'short', 
       const s = data.exercises[item.exerciseId]!
       const ex = getExercise(item.exerciseId)
       // спершу повернення в тонус, і лише потім будь-які тести
-      if (item.adjust < 1 || (s.testPostponedUntil && today < s.testPostponedUntil)) return []
+      if (item.adjust < 1 || s.painReturn || (s.testPostponedUntil && today < s.testPostponedUntil)) return []
       const pending = s.pendingTest
       const blocked = pending?.reason === 'heavier' && s.heavierBlockedUntil && today < s.heavierBlockedUntil
-      if (pending && !blocked && isLoadAvailable(ex, pending.load, data.bands)) {
+      if (pending && !blocked && isLoadAllowed(ex, pending.load) && isLoadAvailable(ex, pending.load, data.bands)) {
         return [{ item, testType: pending.reason, load: pending.load, rank: pending.reason === 'lighter' ? 200000 : 100000 }]
       }
       if (s.recalibrationAdvised) return [{ item, testType: 'return', load: s.load, rank: 50000 }]
@@ -151,18 +151,19 @@ export function postponeTest(data: AppData, item: WorkoutItem, mode: 'full' | 's
   const ex = getExercise(item.exerciseId)
   const state = { ...data.exercises[ex.id]!, testPostponedUntil: addDays(today, CONFIG.monthly.postponeDays) }
   const next: AppData = { ...data, exercises: { ...data.exercises, [ex.id]: state } }
-  const replacement = isLoadAvailable(ex, state.load, data.bands) ? workItem(next, ex, state, mode, today) : null
+  const replacement = isLoadAllowed(ex, state.load) && isLoadAvailable(ex, state.load, data.bands) ? workItem(next, ex, state, mode, today) : null
   return { data: next, replacement }
 }
 
 /** Найближчий тест серед вправ, які зараз можна тренувати. */
 export function nextTest(data: AppData, today: Day) {
   const list = Object.values(data.exercises).flatMap((s) => {
-    if (!s || s.painHold || s.needsRecalibration) return []
-    const kind: NonNullable<WorkoutItem['testType']> = s.pendingTest?.reason ?? (s.recalibrationAdvised ? 'return' : 'monthly')
+    if (!s || s.painHold || s.painReturn || s.needsRecalibration || !isLoadAllowed(getExercise(s.exerciseId), s.load)) return []
+    const pending = s.pendingTest && isLoadAllowed(getExercise(s.exerciseId), s.pendingTest.load) ? s.pendingTest : null
+    const kind: NonNullable<WorkoutItem['testType']> = pending?.reason ?? (s.recalibrationAdvised ? 'return' : 'monthly')
     const waiting = kind === 'heavier' ? s.heavierBlockedUntil : s.testPostponedUntil
     const date = kind === 'monthly' ? testDueDate(s) : waiting && waiting > today ? waiting : today
-    return [{ exerciseId: s.exerciseId, date, kind, load: s.pendingTest?.load ?? s.load }]
+    return [{ exerciseId: s.exerciseId, date, kind, load: pending?.load ?? s.load }]
   })
   return list.sort((a, b) => a.date.localeCompare(b.date) || (a.kind === 'monthly' ? 1 : 0) - (b.kind === 'monthly' ? 1 : 0))[0] ?? null
 }

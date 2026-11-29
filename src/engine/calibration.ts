@@ -2,7 +2,8 @@
 import type { AppData, CalibrationRecord, Decision, Exercise, ExerciseState, ReasonCode, Technique, TestType } from '../domain/types.ts'
 import { CONFIG } from '../domain/config.ts'
 import { getExercise } from '../domain/catalog.ts'
-import { isHarder, loadKey, stepLoad } from '../domain/load.ts'
+import { isHarder, isLoadAvailable, loadKey, stepLoad } from '../domain/load.ts'
+import { isLoadAllowed } from '../domain/availability.ts'
 import { addDays } from '../domain/dates.ts'
 import { reason } from './reasons.ts'
 
@@ -40,15 +41,92 @@ const fmt = (t: number[]) => t.join(' / ')
 export const isSuitableTest = (r: Pick<CalibrationRecord, 'technique' | 'conditions'>) =>
   r.technique === 'good' && r.conditions.fullRom && r.conditions.controlledTempo && r.conditions.rested
 
+/** Справжній максимум у придатних умовах: тільки такі результати порівнюються між собою. */
+export const isComparableMax = (r: Pick<CalibrationRecord, 'technique' | 'conditions' | 'testType'>) =>
+  r.testType !== 'submax' && isSuitableTest(r)
+
 /** Порожні поля адаптивного стану (нове калібрування або міграція). */
 export const freshProgress = () => ({
   successStreak: 0, rampFactor: null, heavierBlockedUntil: null, recalibrationAdvised: false, needsRecalibration: false,
+  painReturn: false, provisional: false,
 }) satisfies Partial<ExerciseState>
 
+/** Останні (до двох) повні звичайні тренування з цим навантаженням: true — усі виконані; null — даних нема. */
+export function recentWorkSuccess(data: AppData, id: CalibrationRecord['exerciseId'], key: string): boolean | null {
+  const seen: boolean[] = []
+  for (let i = data.history.length - 1; i >= 0 && seen.length < 2; i--) {
+    const h = data.history[i]
+    for (const [index, item] of h.items.entries()) {
+      if (item.exerciseId !== id || item.kind !== 'work' || item.adjust < 1 || loadKey(item.load) !== key) continue
+      const sets = h.sets.filter((s) => s.itemIndex === index)
+      if (sets.length >= item.targets.length) seen.push(sets.every((s) => s.value >= (s.target ?? 0)))
+    }
+  }
+  return seen.length ? seen.every(Boolean) : null
+}
+
 /**
- * Застосувати запис калібрування: зберегти його та перерахувати стан вправи.
- * Важче навантаження приймається лише після придатного тесту з достатнім результатом;
- * тест у непридатних умовах ніколи не підвищує навантаження.
+ * Контрольний тест того самого навантаження. Він фіксує максимум і НЕ перераховує цілі за формулою:
+ * не підвищує їх і не знижує, доки результат не гірший. Гірший — тимчасове полегшення.
+ */
+function controlTest(data: AppData, prev: ExerciseState, record: CalibrationRecord, ex: Exercise) {
+  const E = CONFIG.breaks.easeFactor
+  const codes: [ReasonCode, string][] = []
+  if (!isSuitableTest(record)) {
+    const formBroke = record.technique === 'degraded' || !record.conditions.fullRom || !record.conditions.controlledTempo
+    codes.push(['TEST_CONDITIONS_NO_INCREASE', ''])
+    // непридатний тест нічого не доводить; порушена техніка — привід тимчасово полегшити
+    const state: ExerciseState = {
+      ...prev, successStreak: 0, topStreak: 0, rampFactor: formBroke ? Math.min(E, prev.rampFactor ?? 1) : prev.rampFactor,
+      testPostponedUntil: addDays(record.date, CONFIG.monthly.postponeDays),
+    }
+    return { state, codes }
+  }
+  const key = loadKey(record.load)
+  const comparable = data.calibrations.filter((c) => c.exerciseId === ex.id && loadKey(c.load) === key && isComparableMax(c))
+  const last = comparable[comparable.length - 1]
+  const before = comparable[comparable.length - 2]
+  const decline = last ? last.value - record.value : 0
+  const C2 = CONFIG.control
+  const minAbs = ex.metric === 'seconds' ? C2.significantMinSeconds : C2.significantMinReps
+  const significant = !!last && decline >= Math.max(minAbs, Math.ceil(last.value * C2.significantFraction))
+  const repeated = decline > 0 && !!before && last.value < before.value
+  const belowPlan = record.value < (prev.targets[0] ?? 0)
+  const detail = last ? `максимум ${last.value} → ${record.value}` : `максимум ${record.value}`
+  const state: ExerciseState = {
+    ...prev, calibrationId: record.id, lastCalibrationDate: record.date, testPostponedUntil: null,
+    recalibrationAdvised: false, provisional: false,
+  }
+  const ease = (code: ReasonCode) => {
+    codes.push([code, detail])
+    state.rampFactor = Math.min(E, prev.rampFactor ?? 1)
+    state.successStreak = 0; state.topStreak = 0
+    if (state.pendingTest?.reason === 'heavier') state.pendingTest = null
+  }
+
+  if (record.testType === 'return' && (belowPlan || decline > 0)) {
+    // підтверджений спад після довгої перерви — перерахунок, але ніколи не вгору
+    const calc = workingTargets(ex, record.value, 'monthly')
+    state.targets = prev.targets.map((t, i) => Math.min(t, calc.targets[i] ?? t))
+    state.successStreak = 0; state.topStreak = 0; state.rampFactor = null
+    if (state.pendingTest?.reason === 'heavier') state.pendingTest = null
+    codes.push(['RETURN_TEST_LOWERED', `${detail}; ціль ${fmt(state.targets)}`])
+  } else if (belowPlan) ease('CONTROL_BELOW_PLAN')
+  else if (!last) codes.push(['CONTROL_BASELINE', detail])
+  else if (decline <= 0) codes.push(['CONTROL_CONFIRMED', detail])
+  else if (significant || repeated || recentWorkSuccess(data, ex.id, key) === false) ease('CONTROL_DECLINE_EASE')
+  else codes.push(['CONTROL_DIP_HOLD', detail])
+
+  if (record.value < ex.range[0]) {
+    const easier = stepLoad(ex, record.load, data.bands, 'lighter')
+    if (easier) { state.pendingTest = { load: easier, reason: 'lighter' }; codes.push(['LIGHTER_SUGGESTED', '']) }
+  }
+  return { state, codes }
+}
+
+/**
+ * Застосувати запис тесту: зберегти його та оновити стан вправи. Контрольний тест і (пере)калібрування
+ * обробляються окремо. Важче навантаження приймається лише після придатного тесту з достатнім результатом.
  */
 export function applyCalibration(data: AppData, record: CalibrationRecord): AppData {
   if (data.calibrations.some((c) => c.id === record.id)) return data
@@ -63,6 +141,13 @@ export function applyCalibration(data: AppData, record: CalibrationRecord): AppD
   })
   const say = (code: ReasonCode, detail = '') => decisions.push(makeDecision(record, code, detail))
 
+  // Біль: ні перекалібрування, ні тест не обходять паузу та полегшене повернення.
+  const usableNow = !!prev && !prev.needsRecalibration && isLoadAllowed(ex, prev.load) && isLoadAvailable(ex, prev.load, data.bands)
+  if (prev && (prev.painHold || (prev.painReturn && usableNow))) {
+    say('PAIN_CALIBRATION_BLOCKED')
+    return done(prev)
+  }
+
   const changesLoad = !!prev && loadKey(prev.load) !== loadKey(record.load)
   const goingUp = changesLoad && (record.testType === 'heavier' || isHarder(ex, prev.load, record.load, data.bands))
 
@@ -73,27 +158,30 @@ export function applyCalibration(data: AppData, record: CalibrationRecord): AppD
     return done({ ...prev, pendingTest: null, topStreak: 0, heavierBlockedUntil: addDays(record.date, CONFIG.progression.heavierRetryDays) })
   }
 
-  // Повторний тест того самого навантаження в непридатних умовах нічого не підвищує.
-  if (prev && !changesLoad && !suitable) {
-    const formBroke = record.technique === 'degraded' || !record.conditions.fullRom || !record.conditions.controlledTempo
-    // втома сама по собі не привід і знижувати; порушена техніка — привід
-    const targets = formBroke ? prev.targets.map((t, i) => Math.min(t, calc.targets[i] ?? t)) : [...prev.targets]
-    say('TEST_CONDITIONS_NO_INCREASE', `ціль ${fmt(targets)}`)
-    return done({ ...prev, targets, successStreak: 0, topStreak: 0, testPostponedUntil: addDays(record.date, CONFIG.monthly.postponeDays) })
+  if (prev && !changesLoad && !prev.needsRecalibration && (record.testType === 'monthly' || record.testType === 'return')) {
+    const out = controlTest(data, prev, record, ex)
+    for (const [code, detail] of out.codes) say(code, detail)
+    return done(out.state)
+  }
+
+  // Повторне калібрування того самого навантаження в непридатних умовах нічого не змінює.
+  if (prev && !changesLoad && !prev.needsRecalibration && !suitable) {
+    say('TEST_CONDITIONS_NO_INCREASE', `ціль ${fmt(prev.targets)}`)
+    return done({ ...prev, successStreak: 0, topStreak: 0, testPostponedUntil: addDays(record.date, CONFIG.monthly.postponeDays) })
   }
 
   let targets = calc.targets
-  // Повторний тест того самого навантаження: не стрибати різко вгору від поточних цілей.
-  if (prev && !changesLoad && record.testType === 'monthly') {
+  // Свідоме перекалібрування того самого навантаження: не стрибати різко вгору від поточних цілей.
+  if (prev && !changesLoad && !prev.needsRecalibration) {
     const cap = ex.metric === 'seconds' ? CONFIG.monthly.maxIncreaseSeconds : CONFIG.monthly.maxIncreaseReps
     targets = targets.map((t, i) => Math.min(t, (prev.targets[i] ?? t) + cap))
   }
 
   let code: ReasonCode = 'CALIBRATED'
   if (goingUp) code = 'HEAVIER_ACCEPTED'
-  else if (record.testType === 'monthly') code = 'MONTHLY_RECALIBRATED'
   else if (changesLoad && prev.pendingTest?.reason === 'lighter') code = 'LIGHTER_ACCEPTED'
   say(code, `ціль ${fmt(targets)}`)
+  if (!suitable) say('CALIBRATION_PROVISIONAL')
 
   let pendingTest: ExerciseState['pendingTest'] = null
   if (calc.fit === 'too-easy') {
@@ -107,6 +195,8 @@ export function applyCalibration(data: AppData, record: CalibrationRecord): AppD
     const easier = stepLoad(ex, record.load, data.bands, 'lighter')
     if (easier) { pendingTest = { load: easier, reason: 'lighter' }; say('LIGHTER_SUGGESTED') }
   }
+  // повернення після болю триває й на новому обладнанні
+  const returning = !!prev?.painReturn
 
   return done({
     exerciseId: ex.id,
@@ -122,9 +212,12 @@ export function applyCalibration(data: AppData, record: CalibrationRecord): AppD
     restBonusSec: changesLoad ? 0 : prev?.restBonusSec ?? 0,
     lastPerformed: prev?.lastPerformed ?? null,
     painHold: false,
-    pendingTest,
+    pendingTest: returning ? null : pendingTest,
     testPostponedUntil: null,
     ...freshProgress(),
+    painReturn: returning,
+    rampFactor: returning ? CONFIG.pain.returnFactor : null,
+    provisional: !suitable,
     // пауза перед важчим зберігається, доки перехід угору не відбувся
     heavierBlockedUntil: goingUp ? null : prev?.heavierBlockedUntil ?? null,
   })

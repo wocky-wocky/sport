@@ -3,9 +3,9 @@ import type { AppData, Day, ExerciseId, Load, MuscleId } from '../domain/types.t
 import { getExercise } from '../domain/catalog.ts'
 import { loadKey } from '../domain/load.ts'
 import { addDays, weekStart } from '../domain/dates.ts'
-import { isSuitableTest } from './calibration.ts'
+import { isComparableMax, isSuitableTest } from './calibration.ts'
 
-export interface Point { date: Day; value: number; valid: boolean }
+export interface Point { date: Day; value: number; valid: boolean; note?: string }
 export interface LoadSeries {
   key: string; load: Load; lastDate: Day
   /** Найкращий робочий підхід за кожне тренування. */
@@ -28,7 +28,10 @@ export function exerciseSeries(data: AppData, id: ExerciseId): LoadSeries[] {
     const old = entry[kind].get(p.date)
     if (!old || (p.valid && !old.valid) || (p.valid === old.valid && p.value > old.value)) entry[kind].set(p.date, p)
   }
-  for (const c of data.calibrations) if (c.exerciseId === id) add(c.load, 'tests', { date: c.date, value: c.value, valid: isSuitableTest(c) })
+  for (const c of data.calibrations) {
+    if (c.exerciseId !== id) continue
+    add(c.load, 'tests', { date: c.date, value: c.value, valid: isComparableMax(c), note: c.testType === 'submax' ? 'із запасом' : isSuitableTest(c) ? undefined : 'не в залік' })
+  }
   for (const h of data.history) for (const s of h.sets) if (s.exerciseId === id && s.kind === 'work') add(s.load, 'work', { date: h.date, value: s.value, valid: true })
   const sorted = (m: Map<Day, Point>) => [...m.values()].sort((a, b) => a.date.localeCompare(b.date))
   return [...map.entries()].map(([key, e]) => {

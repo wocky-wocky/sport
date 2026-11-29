@@ -54,7 +54,7 @@ export function createWorkout(id: string, plan: WorkoutPlan, prepSec: number, no
     id, plan, prepSec, phase: 'warmup', itemIndex: 0, setIndex: 0, startedAt: now, finishedAt: null,
     phaseAt: now, deadline: plan.warmupSec > 0 ? now + plan.warmupSec * 1000 : null, timerSec: plan.warmupSec,
     pausedFrom: null, pausedAt: null, pausedMs: 0, lastTickAt: now, unverified: false, confirmValue: null,
-    restOverrides: {}, results: [], feedback: {},
+    restOverrides: {}, results: [], feedback: {}, endedEarly: false,
   }
 }
 
@@ -236,6 +236,6 @@ export function reduce(w: ActiveWorkout, e: WorkoutEvent, now: number): ActiveWo
     case 'FEEDBACK':
       return { ...w, feedback: { ...w.feedback, [e.exerciseId]: { ...w.feedback[e.exerciseId], ...e.patch } } }
     case 'FINISH':
-      return complete(w, now)
+      return complete({ ...w, endedEarly: true }, now)
   }
 }

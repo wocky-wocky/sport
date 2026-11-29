@@ -25,7 +25,7 @@ export async function makeProfiles(): Promise<Record<string, string>> {
   const calibrated = (date: Day, d = base()) => PLAN.reduce((x, [id, v, load]) => calibrate(x, id, v, date, { load }), d)
   /** Поза адаптацією, недавно виконувались. */
   const seasoned = (d: AppData, last: Day): AppData => ({ ...d, exercises: Object.fromEntries(Object.entries(d.exercises).map(([k, s]) => [k, { ...s!, startDate: ago(30), successes: 5, lastPerformed: last }])) })
-  const marker = (type: DayType, date: Day): HistoryEntry => ({ id: `demo-${type}-${date}`, type, mode: 'full', date, startedAt: Date.parse(`${date}T10:00:00`), durationSec: 2100, status: 'completed', plannedSets: 0, items: [], sets: [], feedback: {}, wellbeing: null, statesBefore: {}, statesAfter: {} })
+  const marker = (type: DayType, date: Day): HistoryEntry => ({ id: `demo-${type}-${date}`, type, mode: 'full', date, startedAt: Date.parse(`${date}T10:00:00`), durationSec: 2100, status: 'completed', plannedSets: 0, items: [], sets: [], feedback: {}, wellbeing: null, rating: null, endedEarly: false, statesBefore: {}, statesAfter: {} })
 
   const out: Record<string, AppData> = {}
   out.calibrated = calibrated(today)

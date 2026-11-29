@@ -8,6 +8,7 @@ export interface Backend {
   write(data: AppData, baseRevision: number): Promise<boolean>
   /** Копія «про всяк випадок» (перед імпортом, пошкоджені дані). */
   stash(name: string, value: unknown): Promise<void>
+  readStash(name: string): Promise<unknown>
   getBlob(id: string): Promise<Blob | null>
   putBlob(id: string, blob: Blob): Promise<void>
   deleteBlob(id: string): Promise<void>
@@ -26,6 +27,7 @@ export class MemoryBackend implements Backend {
     this.value = structuredClone(data); return true
   }
   async stash(name: string, v: unknown) { this.stashed.set(name, structuredClone(v)) }
+  async readStash(name: string) { return this.stashed.has(name) ? structuredClone(this.stashed.get(name)) : null }
   async getBlob(id: string) { return this.blobs.get(id) ?? null }
   async putBlob(id: string, b: Blob) { this.blobs.set(id, b) }
   async deleteBlob(id: string) { this.blobs.delete(id) }
@@ -42,6 +44,10 @@ export class LocalStorageBackend implements Backend {
     this.store.setItem('sport.v2', JSON.stringify(data)); return true
   }
   async stash(name: string, v: unknown) { this.store.setItem(`sport.stash.${name}`, JSON.stringify(v)) }
+  async readStash(name: string) {
+    const raw = this.store.getItem(`sport.stash.${name}`)
+    try { return raw ? JSON.parse(raw) : null } catch { return raw }
+  }
   async getBlob() { return null }
   async putBlob(): Promise<void> { throw new Error('Фото потребують IndexedDB, а він недоступний у цьому режимі браузера') }
   async deleteBlob() {}
@@ -90,6 +96,7 @@ export class IdbBackend implements Backend {
     const t = this.db.transaction(store, 'readwrite'); t.objectStore(store).put(value, key); await committed(t)
   }
   stash(name: string, v: unknown) { return this.put('stash', name, v) }
+  async readStash(name: string) { return (await done(this.store('stash').get(name))) ?? null }
   async getBlob(id: string) {
     const v = (await done(this.store('blobs').get(id))) as { type: string; bytes: ArrayBuffer } | undefined
     return v ? new Blob([v.bytes], { type: v.type }) : null

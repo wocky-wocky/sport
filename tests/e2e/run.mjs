@@ -54,7 +54,7 @@ const expect = {
     'секундомір — довідка, поле порожнє': (r) => r.holdSeconds >= 3 && r.holdSeconds <= 6 && r.emptyAfterStopwatch === '',
     'контрольний тест на час: порожньо й не зберігається без введення': (r) => r.testInputEmpty && r.saveBlocked,
     'перенесення тесту': (r) => r.postponed.testButton === 0 && r.postponed.regular === 1,
-    'контрольний тест оновлює програму': (r) => r.testResult === 1,
+    'контрольний тест стає базою й не змінює цілі': (r) => r.testResult === 1,
     'заміри та фото переживають перезавантаження': (r) => r.body.photos === 2 && r.body.chart >= 1,
     'без помилок сторінки': (r) => r.errors.length === 0,
   },
@@ -75,6 +75,16 @@ const expect = {
     'відео офлайн: частковий запит 206': (r) => r.rangeOffline.status === 206 && r.rangeOffline.bytes === 100 && r.offlineHome,
     'без помилок сторінки': (r) => r.errors.length === 0,
   },
+}
+
+expect.ux3 = {
+  'прострочений тест: «Вже час» на сторінці вправи й головній': (r) => r.overdue.detail === 1 && r.overdue.home === 1,
+  'контрольний тест не знижує цілі': (r) => r.control.purpose === 1 && r.control.message === 1 && r.control.before === r.control.after,
+  'біль: калібрування закрите, на паузі й під час повернення': (r) => r.pain.blockedPaused === 1 && r.pain.noInput === 0 && r.pain.disclaimer === 1 && r.pain.blockedReturning === 1,
+  'загальна оцінка не переписує окрему': (r) => r.rating.individualKept && r.rating.overallOn && r.rating.persisted,
+  'копія перед імпортом: опис, підтвердження, відновлення': (r) => r.restore.card === 1 && /резинок \d+, калібрувань \d+/.test(r.restore.text) && r.restore.unchangedBeforeConfirm && r.restore.restored,
+  'пошкоджене фото в імпорті відхиляється без змін': (r) => r.restore.corruptRejected === 1 && r.restore.noConfirm === 0,
+  'без помилок сторінки': (r) => r.errors.length === 0,
 }
 
 const profiles = await makeProfiles()

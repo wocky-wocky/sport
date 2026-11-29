@@ -5,7 +5,6 @@
  */
 import type { AppData, Day, HistoryEntry, SetResult } from '../domain/types.ts'
 import { emptyData } from './schema.ts'
-import { freshProgress } from '../engine/calibration.ts'
 
 export const V1_KEY = 'sport.v1'
 
@@ -38,7 +37,7 @@ export function migrateV1(raw: unknown, now = new Date()): AppData {
     return {
       id: `legacy:${date}`, type: 'legacy', mode: 'full', date, startedAt: Date.parse(`${date}T12:00:00`),
       durationSec: sessions.filter((s) => s.date === date).reduce((a, s) => a + n(s.sec), 0),
-      status: 'completed', plannedSets: sets.length, items: [], sets, feedback: {}, wellbeing: null, statesBefore: {}, statesAfter: {},
+      status: 'completed', plannedSets: sets.length, items: [], sets, feedback: {}, wellbeing: null, rating: null, endedEarly: false, statesBefore: {}, statesAfter: {},
     }
   })
   const maxes = Object.entries(raw.maxes ?? {}).flatMap(([exerciseId, m]) =>
@@ -55,7 +54,7 @@ const stateV3 = (s: Loose): Loose => ({
   ...s,
   // стара прогресія могла лишити незростаючий порядок порушеним
   targets: Array.isArray(s.targets) ? [...s.targets].sort((a, b) => Number(b) - Number(a)) : s.targets,
-  ...freshProgress(),
+  successStreak: 0, rampFactor: null, heavierBlockedUntil: null, recalibrationAdvised: false, needsRecalibration: false,
 })
 
 export const isV2 = (raw: unknown): raw is Loose => isLoose(raw) && raw.schemaVersion === 2
@@ -73,5 +72,34 @@ export function migrateV2(raw: Loose): Loose {
   }
 }
 
+export const isV3 = (raw: unknown): raw is Loose => isLoose(raw) && raw.schemaVersion === 3
+
+/** v3 → v4: повернення після болю, «попереднє» калібрування, дострокове завершення, загальна оцінка. */
+export function migrateV3(raw: Loose): Loose {
+  const records = new Map((Array.isArray(raw.calibrations) ? raw.calibrations : []).filter(isLoose).map((c) => [c.id, c]))
+  const lastPain = new Map<unknown, unknown>()
+  for (const d of (Array.isArray(raw.decisions) ? raw.decisions : []).filter(isLoose)) {
+    if (d.code === 'PAIN_HOLD' || d.code === 'PAIN_RESUMED') lastPain.set(d.exerciseId, d.code)
+  }
+  const stateV4 = (s: Loose): Loose => {
+    const c = records.get(s.calibrationId)
+    const suitable = !c || (c.technique === 'good' && isLoose(c.conditions) && c.conditions.fullRom === true && c.conditions.controlledTempo === true && c.conditions.rested === true)
+    // повернення після болю ще триває, якщо діє тимчасовий множник
+    return { ...s, painReturn: !s.painHold && s.rampFactor != null && lastPain.get(s.exerciseId) === 'PAIN_RESUMED', provisional: !suitable }
+  }
+  return {
+    ...raw,
+    schemaVersion: 4,
+    exercises: mapValues(raw.exercises, stateV4),
+    history: Array.isArray(raw.history)
+      ? raw.history.map((h) => (isLoose(h) ? { ...h, rating: null, endedEarly: false, statesBefore: mapValues(h.statesBefore, stateV4), statesAfter: mapValues(h.statesAfter, stateV4) } : h))
+      : raw.history,
+    active: isLoose(raw.active) ? { ...raw.active, endedEarly: false } : raw.active,
+  }
+}
+
 /** Привести будь-яку підтримувану версію документа до поточної. */
-export const upgrade = (raw: unknown): unknown => (isV2(raw) ? migrateV2(raw) : raw)
+export function upgrade(raw: unknown): unknown {
+  const v3 = isV2(raw) ? migrateV2(raw) : raw
+  return isV3(v3) ? migrateV3(v3) : v3
+}

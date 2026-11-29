@@ -1,6 +1,7 @@
 // `node tests/media-coverage.mjs` — покриття всіх варіантів і способів демонстраціями → docs/adaptive/mhr-integration.md
 import fs from 'node:fs'
 const { EXERCISES } = await import('../src/domain/catalog.ts')
+const { isSetupAllowed, isVariantAllowed } = await import('../src/domain/availability.ts')
 const { MEDIA } = await import('../src/media/manifest.ts')
 const { MODEL_3D } = await import('../src/media/adapter.ts')
 const rows = []
@@ -13,7 +14,8 @@ for (const ex of EXERCISES) {
       const legacy = MODEL_3D[`${ex.id}|${v.id}|${s.id}`]
       let f29
       if (spec) { planned++; f29 = `\`${spec.sourceId}\`${spec.kind === 'static' ? ' (статична)' : ''}` } else if (maybe) { open++; f29 = `\`${maybe.sourceId}\`? — підтвердити` } else { none++; f29 = '**не покрито**' }
-      rows.push(`| ${ex.name} | ${v.name} (\`${v.id}\`) | ${s.name} (\`${s.id}\`) | ${f29} | ${legacy ? `3D \`${legacy}\`` : 'заглушка'} |`)
+      const allowed = isVariantAllowed(ex, v) && isSetupAllowed(ex, v.id, s.id)
+      rows.push(`| ${ex.name} \`${ex.id}\` | ${v.name} \`${v.id}\` | ${s.name} \`${s.id}\` | ${f29} | ${allowed ? 'доступний' : 'прихований'} | ${legacy ? `3D \`${legacy}\`` : 'заглушка'} |`)
     }
   }
 }
@@ -24,8 +26,8 @@ const text = `# Інтеграція MHR-анімацій (нічого не п�
 ## Покриття: ${rows.length} комбінацій «варіант + спосіб»
 Покриється F.2.9 після затвердження: **${planned}**. Чекає підтвердження відповідності: **${open}**. Не покрито: **${none}**.
 
-| Вправа | Варіант | Спосіб | F.2.9 | Зараз показується |
-|---|---|---|---|---|
+| Вправа · exerciseId | Варіант · variantId | Спосіб · setupId | media sourceId (F.2.9) | У програмі | Зараз показується |
+|---|---|---|---|---|---|
 ${rows.join('\n')}
 
 ## Потрібні рішення перед підключенням
@@ -33,6 +35,9 @@ ${MEDIA.filter((m) => m.note).map((m) => `- \`${m.sourceId}\`: ${m.note}.`).join
 - Типовий спосіб у застосунку для жиму — «під обома стопами», а F.2.9 знімає «під однією»; для присідання типовий варіант — з резинкою, а F.2.9 — без. Вирішити: донімати ролики чи змінити типові.
 - Для узгодження з F.2.9 у каталог додано способи \`band-triceps/under-one-foot\` і \`band-calf-raise/feet-hands-down\`.
 - Список м'язів у каталозі застосунку грубіший за F.2.9 і не звірявся анатомічно.
+
+## Доступність у програмі
+Список прихованого — \`HIDDEN_OPTIONS\` у \`src/domain/availability.ts\` (\`{ exerciseId, variantId?, setupId? }\`). **Зараз порожній**: остаточний перелік затверджується після F.2.9. Приховане не пропонується в калібруванні, планах і тестах; вправа з прихованим поточним варіантом чекає калібрування доступного; історія й назви лишаються.
 
 ## Кроки
 1. Затвердити етап анімацій; отримати фінальні файли.

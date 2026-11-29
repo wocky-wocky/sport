@@ -38,13 +38,13 @@ const state = obj({
   successes: count, failStreak: count, topStreak: count, techniqueStreak: count, restBonusSec: count,
   lastPerformed: nullable(day), painHold: bool, pendingTest: nullable(obj({ load, reason: oneOf('heavier', 'lighter') })),
   testPostponedUntil: nullable(day), successStreak: count, rampFactor: nullable(count), heavierBlockedUntil: nullable(day),
-  recalibrationAdvised: bool, needsRecalibration: bool,
+  recalibrationAdvised: bool, needsRecalibration: bool, painReturn: bool, provisional: bool,
 })
 const active = obj({
   id, plan: obj({ type: oneOf('upper', 'lower'), mode: oneOf('full', 'short'), warmupSec: count, items: arr(item) }),
   phase: oneOf('warmup', 'preparation', 'activeSet', 'setConfirmation', 'rest', 'transition', 'paused', 'completed', 'interrupted'),
   itemIndex: count, setIndex: count, startedAt: num, phaseAt: num, deadline: nullable(num), timerSec: count, pausedMs: count, lastTickAt: num,
-  prepSec: count, results: arr(setResult), feedback: record(obj({})), restOverrides: record(count),
+  prepSec: count, endedEarly: bool, results: arr(setResult), feedback: record(obj({})), restOverrides: record(count),
 })
 
 const appData = obj({
@@ -61,14 +61,14 @@ const appData = obj({
   })),
   calibrations: arr(obj({
     id, exerciseId, load, at: str, date: day, value: count, metric: oneOf('reps', 'seconds'),
-    testType: oneOf('max', 'submax', 'monthly', 'heavier'), technique: oneOf('good', 'degraded'), notes: str,
+    testType: oneOf('max', 'submax', 'monthly', 'heavier', 'return'), technique: oneOf('good', 'degraded'), notes: str,
     conditions: obj({ fullRom: bool, controlledTempo: bool, rested: bool }), workoutId: nullable(str),
   })),
   exercises: record(state),
   history: arr(obj({
     id, type: oneOf('upper', 'lower', 'legacy'), mode: oneOf('full', 'short'), date: day, startedAt: num, durationSec: count,
     status: oneOf('completed', 'partial'), plannedSets: count, items: arr(item), sets: arr(obj({ key: id, exerciseId: str, value: count })),
-    feedback: record(obj({})), statesBefore: record(state), statesAfter: record(state),
+    feedback: record(obj({})), statesBefore: record(state), statesAfter: record(state), endedEarly: bool, rating: nullable(oneOf('easy', 'ok', 'hard')),
   })),
   decisions: arr(obj({ id, code: str, text: str, date: day, exerciseId: str })),
   active: nullable(active),

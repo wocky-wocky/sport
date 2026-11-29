@@ -71,14 +71,17 @@ export function moveBand(d: AppData, id: string, dir: -1 | 1): AppData {
   return dropStaleTests({ ...d, bands })
 }
 
-/** Явне підтвердження «біль минув»: перше тренування після цього тимчасово легше. */
+/**
+ * Рішення людини повернути вправу після болю. Це не медичне підтвердження безпеки:
+ * спершу полегшене тренування, без тестів і перекалібрування.
+ */
 export function resumeAfterPain(d: AppData, id: ExerciseId, at = new Date()): AppData {
   const s = d.exercises[id]
   if (!s?.painHold) return d
   const decision = makeDecision({ id: `resume-${at.getTime()}`, at: at.toISOString(), date: toDay(at), exerciseId: id, workoutId: null }, 'PAIN_RESUMED')
   return {
     ...d,
-    exercises: { ...d.exercises, [id]: { ...s, painHold: false, rampFactor: CONFIG.pain.returnFactor, successStreak: 0, topStreak: 0 } },
+    exercises: { ...d.exercises, [id]: { ...s, painHold: false, painReturn: true, pendingTest: null, rampFactor: CONFIG.pain.returnFactor, successStreak: 0, topStreak: 0 } },
     decisions: [...d.decisions, decision],
   }
 }

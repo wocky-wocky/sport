@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import type { AppData, ExerciseFeedback, ExerciseId, HistoryEntry } from '../domain/types.ts'
+import type { AppData, ExerciseId, HistoryEntry } from '../domain/types.ts'
 import { DAY_LABEL, getExercise } from '../domain/catalog.ts'
 import { toDay } from '../domain/dates.ts'
 import { loadKey } from '../domain/load.ts'
@@ -43,10 +43,9 @@ export default function Summary() {
   const decisions = data.decisions.filter((d) => d.workoutId === entry.id)
   const ids = [...new Set(entry.items.map((i) => i.exerciseId))]
   const done = ids.filter((x) => entry.sets.some((s) => s.exerciseId === x))
-  const overall = done.length && done.every((x) => entry.feedback[x]?.difficulty === entry.feedback[done[0]]?.difficulty) ? entry.feedback[done[0]]?.difficulty : undefined
   const apply = (feedback: HistoryEntry['feedback'], wellbeing = entry.wellbeing) => update((d) => reassess(d, entry.id, feedback, wellbeing))
-  const rate = (value: ExerciseFeedback['difficulty']) =>
-    apply({ ...entry.feedback, ...Object.fromEntries(done.map((x) => [x, { ...entry.feedback[x], difficulty: overall === value ? undefined : value }])) })
+  // загальна оцінка зберігається окремо й не перезаписує оцінки вправ
+  const rate = (value: NonNullable<HistoryEntry['rating']>) => update((d) => reassess(d, entry.id, entry.feedback, entry.wellbeing, entry.rating === value ? null : value))
   const advice = [
     decisions.some((d) => d.code === 'PAIN_HOLD') && 'Вправу з болем призупинено — поверни її лише тоді, коли будеш готовий. Якщо біль повторюється, звернись до фахівця.',
     decisions.some((d) => d.code === 'RECALIBRATION_ADVISED') && 'Після довгої перерви рекомендовано повторити калібрування.',
@@ -87,9 +86,9 @@ export default function Summary() {
 
         {editable && done.length > 0 && (
           <div className="feedback">
-            <p className="t-cap">Як пройшло? Необов’язково.</p>
+            <p className="t-cap">Як пройшло? Необов’язково. Оцінки окремих вправ мають перевагу.</p>
             <div className="chips">
-              {RATINGS.map(([k, label]) => <button key={k} className={`chip-btn ${overall === k ? 'on' : ''}`} aria-pressed={overall === k} onClick={() => rate(k)}>{label}</button>)}
+              {RATINGS.map(([k, label]) => <button key={k} className={`chip-btn ${entry.rating === k ? 'on' : ''}`} aria-pressed={entry.rating === k} onClick={() => rate(k)}>{label}</button>)}
               <button className={`chip-btn ${entry.wellbeing === 'tired' ? 'on' : ''}`} aria-pressed={entry.wellbeing === 'tired'} onClick={() => apply(entry.feedback, entry.wellbeing === 'tired' ? null : 'tired')}>Втома</button>
             </div>
           </div>

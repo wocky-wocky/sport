@@ -4,6 +4,7 @@
  */
 import type { Exercise, ExerciseId, Load } from '../domain/types.ts'
 import { MEDIA, type MediaSpec } from './manifest.ts'
+import { allowedSetups, allowedVariants } from '../domain/availability.ts'
 
 export type Media =
   | { kind: 'video'; src: string; poster?: string; altPoster?: string }
@@ -46,8 +47,9 @@ export function resolveMedia(id: ExerciseId, load: Load, base = '/', manifest: M
 
 /** Навантаження для показу, коли вправу ще не відкалібровано. */
 export const demoLoad = (ex: Exercise): Load => {
-  const v = ex.variants.find((x) => x.id === ex.defaultVariant) ?? ex.variants[0]
-  return { variantId: v.id, bandId: null, setupId: v.usesBand ? ex.setups[0]?.id ?? 'none' : 'none' }
+  const allowed = allowedVariants(ex)
+  const v = allowed.find((x) => x.id === ex.defaultVariant) ?? allowed[0] ?? ex.variants[0]
+  return { variantId: v.id, bandId: null, setupId: v.usesBand ? allowedSetups(ex, v)[0]?.id ?? 'none' : 'none' }
 }
 
 /**

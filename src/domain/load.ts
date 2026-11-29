@@ -1,4 +1,5 @@
 import type { Band, Exercise, Load } from './types.ts'
+import { allowedSetups, allowedVariants, isLoadAllowed, isVariantAllowed } from './availability.ts'
 
 /** Порівнювати результати можна лише в межах одного ключа (варіант + резинка + спосіб). */
 export const loadKey = (l: Load) => `${l.variantId}|${l.bandId ?? 'bw'}|${l.setupId}`
@@ -25,7 +26,8 @@ export function stepLoad(ex: Exercise, load: Load, bands: Band[], dir: 'heavier'
   const step = dir === 'heavier' ? 1 : -1
   const v = variantOf(ex, load.variantId)
   if (!v) return null
-  if (v.usesBand) {
+  // той самий варіант і спосіб — лише якщо їх досі пропонує програма
+  if (v.usesBand && isLoadAllowed(ex, load)) {
     // індекс у повному списку: поточна резинка могла стати недоступною
     for (let i = bands.findIndex((b) => b.id === load.bandId) + step; i >= 0 && i < bands.length; i += step) {
       if (isUsableBand(bands[i])) return { ...load, bandId: bands[i].id }
@@ -34,9 +36,10 @@ export function stepLoad(ex: Exercise, load: Load, bands: Band[], dir: 'heavier'
   const list = usable(bands)
   for (let i = ex.variants.indexOf(v) + step; i >= 0 && i < ex.variants.length; i += step) {
     const next = ex.variants[i]
+    if (!isVariantAllowed(ex, next)) continue
     if (!next.usesBand) return { variantId: next.id, bandId: null, setupId: 'none' }
     const band = dir === 'heavier' ? list[0] : list[list.length - 1]
-    if (band) return { variantId: next.id, bandId: band.id, setupId: ex.setups[0]?.id ?? 'none' }
+    if (band) return { variantId: next.id, bandId: band.id, setupId: allowedSetups(ex, next)[0].id }
   }
   return null
 }
@@ -49,14 +52,17 @@ export function isHarder(ex: Exercise, from: Load, to: Load, bands: Band[]) {
   return b(to) > b(from)
 }
 
-/** Консервативна стартова пропозиція: типовий варіант і найлегша доступна резинка. */
+/** Консервативна стартова пропозиція: типовий (доступний) варіант і найлегша доступна резинка. */
 export function suggestLoad(ex: Exercise, bands: Band[]): Load | null {
-  const def = variantOf(ex, ex.defaultVariant) ?? ex.variants[0]
-  if (!def.usesBand) return { variantId: def.id, bandId: null, setupId: 'none' }
+  const allowed = allowedVariants(ex)
+  const def = allowed.find((v) => v.id === ex.defaultVariant) ?? allowed[0]
+  if (!def) return null
+  const bodyweight = (id: string): Load => ({ variantId: id, bandId: null, setupId: 'none' })
+  if (!def.usesBand) return bodyweight(def.id)
   const band = usable(bands)[0]
   if (!band) {
-    const bw = ex.variants.find((v) => !v.usesBand)
-    return bw ? { variantId: bw.id, bandId: null, setupId: 'none' } : null
+    const bw = allowed.find((v) => !v.usesBand)
+    return bw ? bodyweight(bw.id) : null
   }
-  return { variantId: def.id, bandId: band.id, setupId: ex.setups[0]?.id ?? 'none' }
+  return { variantId: def.id, bandId: band.id, setupId: allowedSetups(ex, def)[0].id }
 }

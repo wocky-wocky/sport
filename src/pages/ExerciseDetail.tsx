@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { findExercise, MUSCLE_LABEL } from '../domain/catalog.ts'
 import { toDay } from '../domain/dates.ts'
+import { isLoadAllowed } from '../domain/availability.ts'
 import { exerciseSeries } from '../engine/stats.ts'
 import { testDueDate } from '../engine/planner.ts'
 import { resumeAfterPain } from '../app/ops.ts'
@@ -10,7 +11,7 @@ import ExerciseMedia from '../media/ExerciseMedia.tsx'
 import { fmtDate, fmtShort, fmtValue, loadLabel, testTitle } from '../ui/format.ts'
 import { Header, LoadTag, Row, Section, Toggle } from '../ui/components/common.tsx'
 
-const KIND = { max: 'максимум', submax: 'із запасом', monthly: 'контрольний', heavier: 'тест важчого' }
+const KIND = { max: 'максимум', submax: 'із запасом', monthly: 'контрольний', heavier: 'тест важчого', return: 'після перерви' }
 
 export default function ExerciseDetail() {
   const { id } = useParams()
@@ -25,7 +26,7 @@ export default function ExerciseDetail() {
   const today = toDay()
   const due = s && (s.pendingTest
     ? `${testTitle(s.pendingTest.reason, s.pendingTest.load, s.load)}${s.pendingTest.reason === 'heavier' && s.heavierBlockedUntil && s.heavierBlockedUntil > today ? ` — не раніше ${fmtDate(s.heavierBlockedUntil)}` : ' — у найближчому тренуванні'}`
-    : s.recalibrationAdvised ? 'Контроль після перерви — рекомендовано' : `Місячний контрольний тест: ${fmtDate(testDueDate(s))}`)
+    : s.recalibrationAdvised ? 'Контроль після перерви — рекомендовано' : `Місячний контрольний тест: ${testDueDate(s) <= today ? 'Вже час' : fmtDate(testDueDate(s))}`)
 
   return (
     <div className="page">
@@ -36,6 +37,7 @@ export default function ExerciseDetail() {
         <div className="card stack" style={{ marginTop: 'var(--s4)' }} role="group" aria-label="Пауза через біль">
           <p className="t-title">На паузі через біль</p>
           <p className="t-body">Вправа не входить у тренування, і навантаження не зростатиме. Повертайся лише тоді, коли біль минув. Це не медичний висновок: якщо біль повторюється, звернись до фахівця.</p>
+          <p className="t-cap">Це твоя власна оцінка самопочуття, а не медичне підтвердження безпеки.</p>
           <div className="card flush list inset"><Toggle label="Біль минув, я готовий повернутися" checked={ready} onChange={setReady} /></div>
           <button className="btn lime full" disabled={!ready} onClick={() => { update((d) => resumeAfterPain(d, ex.id)); setReady(false) }}>Повернути вправу (спершу легше)</button>
         </div>
@@ -45,14 +47,17 @@ export default function ExerciseDetail() {
         {s ? (
           <div className="card stack">
             {s.needsRecalibration && <p className="callout">Резинку змінено — потрібне нове калібрування. Доти вправа не входить у тренування.</p>}
+            {!isLoadAllowed(ex, s.load) && <p className="callout">Цей варіант прибрано з програми. Історія збережена; відкалібруй доступний.</p>}
+            {s.painReturn && <p className="callout">Повернення після болю: спершу полегшене тренування, без тестів.</p>}
+            {s.provisional && <p className="callout">Попереднє калібрування (умови непридатні): воно не підвищує навантаження до придатного тесту.</p>}
             <LoadTag data={data} ex={ex} load={s.load} />
             <p className="t-body num">Постійні цілі: {s.targets.map((t) => fmtValue(t, ex.metric)).join(' / ')}</p>
             {s.rampFactor != null && <p className="t-cap">Наступне тренування тимчасово легше (≈{Math.round(s.rampFactor * 100)}%).</p>}
-            {!s.painHold && !s.needsRecalibration && <p className="t-cap">{due}</p>}
+            {!s.painHold && !s.painReturn && !s.needsRecalibration && <p className="t-cap">{due}</p>}
             {decision && <p className="why">{decision.text}</p>}
           </div>
         ) : <p className="t-body muted">Ще не відкалібровано — персональних цілей немає.</p>}
-        <Link to={`/calibrate/${ex.id}`} className={`btn full ${s && !s.needsRecalibration ? 'ghost' : 'lime'}`} style={{ marginTop: 'var(--s3)' }}>{s ? 'Повторити калібрування' : 'Відкалібрувати'}</Link>
+        {!s?.painHold && (!s?.painReturn || s.needsRecalibration || !isLoadAllowed(ex, s.load)) && <Link to={`/calibrate/${ex.id}`} className={`btn full ${s && !s.needsRecalibration ? 'ghost' : 'lime'}`} style={{ marginTop: 'var(--s3)' }}>{s ? 'Тест або перекалібрування' : 'Відкалібрувати'}</Link>}
       </Section>
 
       <Section title="Техніка">

@@ -6,6 +6,7 @@ import type { Cue } from '../workout/cues.ts'
 import { EXERCISES } from '../domain/catalog.ts'
 import { buildBackup, parseBackup, photoIds, restorePhotos, type Parsed } from '../storage/backup.ts'
 import { repo, update, useData } from '../app/store.ts'
+import type { PreviousCopy } from '../storage/repo.ts'
 import { audioSupported, playCue, unlockAudio, vibrationSupported } from '../services/audio.ts'
 import { wakeLockSupported } from '../services/wakeLock.ts'
 import { count, fmtDate, WORKOUTS } from '../ui/format.ts'
@@ -79,6 +80,45 @@ export default function Settings() {
   )
 }
 
+/** Копія, збережена перед останнім імпортом. Нічого не змінюється без перевірки й підтвердження. */
+function PreviousCopyCard({ onDone }: { onDone: (m: string) => void }) {
+  const data = useData()
+  const [copy, setCopy] = useState<PreviousCopy | null>(null)
+  const [confirm, setConfirm] = useState(false)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { let alive = true; void repo.previousCopy().then((c) => { if (alive) setCopy(c) }).catch(() => {}); return () => { alive = false } }, [data.revision])
+  if (!copy) return null
+  const when = copy.savedAt ? new Date(copy.savedAt).toLocaleString('uk-UA', { dateStyle: 'long', timeStyle: 'short' }) : 'дата невідома'
+  if (!copy.ok) return <p className="callout">Копія перед імпортом ({when}) непридатна. {copy.error}</p>
+  const restore = async () => {
+    setBusy(true)
+    try {
+      // перевіряємо ще раз безпосередньо перед заміною
+      const fresh = await repo.previousCopy()
+      if (!fresh?.ok) throw new Error(fresh?.error ?? 'копії більше немає')
+      await repo.replace(fresh.data)
+      setConfirm(false)
+      onDone('Повернуто дані, що були перед імпортом. Щойно замінені дані тепер є запасною копією.')
+    } catch (e) { onDone(`Відновити не вдалося, поточні дані не змінено: ${e instanceof Error ? e.message : e}`) }
+    setBusy(false)
+  }
+  const d = copy.data
+  return (
+    <div className="card stack" aria-label="Копія перед імпортом" role="group">
+      <p className="item-title">Копія перед останнім імпортом</p>
+      <p className="t-body">{when}. {count(d.history.length, WORKOUTS)}, резинок {d.bands.length}, калібрувань {d.calibrations.length}.</p>
+      {copy.missingPhotos > 0 && <p className="callout">Фото, яких уже немає на пристрої: {copy.missingPhotos}.</p>}
+      {confirm ? (
+        <>
+          <p className="t-cap">Поточні дані ({count(data.history.length, WORKOUTS)}, резинок {data.bands.length}, калібрувань {data.calibrations.length}) буде замінено.{data.active ? ' Незавершене тренування теж.' : ''}</p>
+          <button className="btn lime full" disabled={busy} onClick={() => void restore()}>Так, відновити</button>
+          <button className="btn ghost full" onClick={() => setConfirm(false)}>Скасувати</button>
+        </>
+      ) : <button className="btn ghost full" onClick={() => setConfirm(true)}>Відновити цю копію</button>}
+    </div>
+  )
+}
+
 function Backup() {
   const data = useData()
   const [photos, setPhotos] = useState(true)
@@ -117,9 +157,9 @@ function Backup() {
     if (!pending) return
     setBusy(true)
     try {
-      await restorePhotos(pending.photos, repo.backend)
-      await repo.replace(pending.data)
-      setMessage('Дані відновлено. Попередній стан збережено в браузері як запасний.')
+      const data = await restorePhotos(pending.photos, repo.backend, pending.data)
+      await repo.replace(data!)
+      setMessage('Дані відновлено. Попередній стан збережено: його можна повернути нижче.')
       setPending(null)
     } catch (e) { setMessage(`Імпорт не вдався, поточні дані не змінено: ${e instanceof Error ? e.message : e}`) }
     setBusy(false)
@@ -145,6 +185,7 @@ function Backup() {
         </div>
       )}
       {message && <p className="callout" role="status">{message}</p>}
+      <PreviousCopyCard onDone={setMessage} />
     </Section>
   )
 }

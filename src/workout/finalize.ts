@@ -34,7 +34,7 @@ function applyOutcome(data: AppData, entry: HistoryEntry, at: string): AppData {
       const degraded = feedback.technique === 'degraded'
       const record: CalibrationRecord = {
         id: `${entry.id}:test:${id}`, exerciseId: id, load: item.load, at, date: entry.date, value: sets[0].value, metric: sets[0].metric,
-        testType: item.testType === 'lighter' ? 'max' : item.testType === 'return' ? 'monthly' : item.testType!,
+        testType: item.testType === 'lighter' ? 'max' : item.testType!,
         // повідомлена втома робить тест непридатним для підвищення
         conditions: { fullRom: !degraded, controlledTempo: !degraded, rested: entry.wellbeing !== 'tired' },
         technique: degraded ? 'degraded' : 'good', notes: '', workoutId: entry.id,
@@ -51,7 +51,7 @@ function applyOutcome(data: AppData, entry: HistoryEntry, at: string): AppData {
       return
     }
     const out = progressExercise({
-      state, item, sets, feedback, wellbeing: entry.wellbeing, mode: entry.mode,
+      state, item, sets, feedback, wellbeing: entry.wellbeing, mode: entry.mode, endedEarly: entry.endedEarly, rating: entry.rating,
       date: entry.date, at, workoutId: entry.id, bands: next.bands,
     })
     next = { ...next, exercises: { ...next.exercises, [id]: out.state }, decisions: [...next.decisions, ...out.decisions] }
@@ -88,7 +88,7 @@ export function finalizeWorkout(data: AppData): AppData {
     id: w.id, type: w.plan.type, mode: w.plan.mode, date: toDay(w.startedAt), startedAt: w.startedAt,
     durationSec: Math.max(0, Math.round((end - w.startedAt - w.pausedMs) / 1000)),
     status: w.results.length >= planned ? 'completed' : 'partial', plannedSets: planned,
-    items: w.plan.items, sets: w.results, feedback: w.feedback, wellbeing: null,
+    items: w.plan.items, sets: w.results, feedback: w.feedback, wellbeing: null, rating: null, endedEarly: w.endedEarly,
     statesBefore: snapshot(data, w.plan.items.map((i) => i.exerciseId)), statesAfter: {},
   }
   return applyOutcome(cleared, entry, new Date(end).toISOString())
@@ -101,8 +101,11 @@ export function canReassess(data: AppData, workoutId: string) {
     Object.entries(last.statesAfter).every(([id, s]) => JSON.stringify(data.exercises[id as ExerciseId]) === JSON.stringify(s))
 }
 
-/** Необов'язкова оцінка на екрані підсумку: рішення перераховуються з початкового стану. */
-export function reassess(data: AppData, workoutId: string, feedback: HistoryEntry['feedback'], wellbeing: HistoryEntry['wellbeing']): AppData {
+/**
+ * Необов'язкова оцінка на екрані підсумку: рішення перераховуються з початкового стану,
+ * тому повторне редагування не накопичується. `rating` не чіпає оцінок окремих вправ.
+ */
+export function reassess(data: AppData, workoutId: string, feedback: HistoryEntry['feedback'], wellbeing: HistoryEntry['wellbeing'], rating?: HistoryEntry['rating']): AppData {
   if (!canReassess(data, workoutId)) return data
   const entry = data.history[data.history.length - 1]
   const exercises: AppData['exercises'] = { ...data.exercises }
@@ -113,5 +116,5 @@ export function reassess(data: AppData, workoutId: string, feedback: HistoryEntr
     decisions: data.decisions.filter((d) => d.workoutId !== workoutId),
   }
   const at = data.decisions.find((d) => d.workoutId === workoutId)?.at ?? new Date(entry.startedAt).toISOString()
-  return applyOutcome(base, { ...entry, feedback, wellbeing }, at)
+  return applyOutcome(base, { ...entry, feedback, wellbeing, rating: rating === undefined ? entry.rating : rating }, at)
 }

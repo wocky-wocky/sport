@@ -55,7 +55,7 @@ async (page) => {
   await load()
   const start = /Почати тренування|Тренуватися зараз/
   // якщо наступний тип — верх (у міграції немає програмних тренувань), для планки потрібен низ: додаємо минуле тренування верху
-  backup.data.history.push({ id: 'fx-upper', type: 'upper', mode: 'full', date: new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10), startedAt: Date.now() - 3 * 86400000, durationSec: 60, status: 'completed', plannedSets: 0, items: [], sets: [], feedback: {}, wellbeing: null, statesBefore: {}, statesAfter: {} })
+  backup.data.history.push({ id: 'fx-upper', type: 'upper', mode: 'full', date: new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10), startedAt: Date.now() - 3 * 86400000, durationSec: 60, status: 'completed', plannedSets: 0, items: [], sets: [], feedback: {}, wellbeing: null, rating: null, endedEarly: false, statesBefore: {}, statesAfter: {} })
   await load()
   await btn(start).click(); await tap('Розминку завершено')
   await btn('Почати тест').waitFor(); await shot('31-test-preparation')
@@ -73,7 +73,8 @@ async (page) => {
   await tap(/Зберегти 55 с/)
   await btn('На головну').waitFor(); await shot('33-test-summary')
   await tap('Пояснення та оцінки вправ')
-  const testResult = await page.getByText(/Контрольний тест: програму оновлено/).count()
+  // UX.3: старт «із запасом» не зіставний, тож перший тест на максимум — база без зміни цілей
+  const testResult = await page.getByText(/Перший зіставний контрольний результат: робочі цілі без змін/).count()
   // 4. заміри та фото
   await page.goto(base + '/#/progress?tab=body')
   await page.getByLabel('Талія, см').fill('90,5')

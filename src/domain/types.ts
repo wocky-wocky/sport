@@ -67,7 +67,8 @@ export interface Band {
 
 export interface Load { variantId: string; bandId: string | null; setupId: string }
 
-export type TestType = 'max' | 'submax' | 'monthly' | 'heavier'
+/** max/submax — (пере)калібрування; monthly — контрольний; heavier — тест важчого; return — контроль після перерви. */
+export type TestType = 'max' | 'submax' | 'monthly' | 'heavier' | 'return'
 export type Technique = 'good' | 'degraded'
 
 export interface CalibrationRecord {
@@ -116,6 +117,10 @@ export interface ExerciseState {
   recalibrationAdvised: boolean
   /** Обладнання змінилося — старе калібрування не годиться. */
   needsRecalibration: boolean
+  /** Повернення після болю: доки не пройдено полегшене тренування, без тестів і перекалібрування. */
+  painReturn: boolean
+  /** Калібрування в непридатних умовах — попереднє, доки не буде придатного тесту. */
+  provisional: boolean
 }
 
 export type ReasonCode =
@@ -129,6 +134,8 @@ export type ReasonCode =
   | 'SUCCESS_WAIT' | 'SHORT_HOLD' | 'HEAVIER_WAIT' | 'HEAVIER_REJECTED_CONDITIONS' | 'TEST_CONDITIONS_NO_INCREASE'
   | 'RETURN_OK' | 'RETURN_HOLD' | 'RETURN_FAILED_REDUCE' | 'RETURN_RAMP' | 'RECALIBRATION_ADVISED' | 'RETURN_TEST'
   | 'PAIN_RESUMED' | 'EQUIPMENT_CHANGED' | 'TEST_SKIPPED'
+  | 'CONTROL_CONFIRMED' | 'CONTROL_BASELINE' | 'CONTROL_DIP_HOLD' | 'CONTROL_DECLINE_EASE' | 'CONTROL_BELOW_PLAN' | 'RETURN_TEST_LOWERED'
+  | 'PARTIAL_HOLD' | 'PARTIAL_WORKOUT_HOLD' | 'SHORT_EASE' | 'PAIN_CALIBRATION_BLOCKED' | 'CALIBRATION_PROVISIONAL' | 'VARIANT_HIDDEN'
 
 export interface Reason { code: ReasonCode; text: string }
 
@@ -156,7 +163,7 @@ export interface WorkoutItem {
   reasons: Reason[]
 }
 
-export type ExclusionCode = 'UNCALIBRATED' | 'BAND_UNAVAILABLE' | 'PAIN_PAUSED' | 'NEEDS_RECALIBRATION'
+export type ExclusionCode = 'UNCALIBRATED' | 'BAND_UNAVAILABLE' | 'PAIN_PAUSED' | 'NEEDS_RECALIBRATION' | 'VARIANT_HIDDEN'
 
 export interface WorkoutPlan {
   type: DayType
@@ -185,7 +192,7 @@ export interface SetResult {
 }
 
 export interface ExerciseFeedback {
-  difficulty?: 'easy' | 'ok' | 'hard'
+  difficulty?: Difficulty
   technique?: Technique
   pain?: boolean
   skipped?: boolean
@@ -223,7 +230,11 @@ export interface ActiveWorkout {
   restOverrides: Partial<Record<ExerciseId, number>>
   results: SetResult[]
   feedback: Partial<Record<ExerciseId, ExerciseFeedback>>
+  /** Тренування завершили достроково кнопкою (не пройшовши план до кінця). */
+  endedEarly: boolean
 }
+
+export type Difficulty = 'easy' | 'ok' | 'hard'
 
 export interface HistoryEntry {
   id: string
@@ -238,6 +249,9 @@ export interface HistoryEntry {
   sets: SetResult[]
   feedback: Partial<Record<ExerciseId, ExerciseFeedback>>
   wellbeing: 'good' | 'tired' | null
+  /** Загальна оцінка тренування; оцінка окремої вправи має пріоритет. */
+  rating: Difficulty | null
+  endedEarly: boolean
   /** Стани вправ до й після — щоб перерахувати рішення після необов'язкової оцінки. */
   statesBefore: Partial<Record<ExerciseId, ExerciseState>>
   statesAfter: Partial<Record<ExerciseId, ExerciseState>>
@@ -277,7 +291,7 @@ export interface LegacyData {
 }
 
 export interface AppData {
-  schemaVersion: 3
+  schemaVersion: 4
   revision: number
   createdAt: string
   settings: Settings

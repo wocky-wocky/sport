@@ -32,6 +32,8 @@ export const CONFIG = {
   /** Тимчасове полегшення першого тренування після болю (постійні цілі не змінюються). */
   pain: { returnFactor: 0.8 },
   /** Перші тижні: менший обсяг, перехід на повний — за результатами. */
+  /** Контрольний тест порівнюється з попереднім придатним максимумом того самого навантаження. */
+  control: { significantFraction: 0.15, significantMinReps: 2, significantMinSeconds: 10 },
   adaptation: { sets: 2, minDays: 7, minSuccesses: 3, maxDays: 14 },
   breaks: { easeAfterDays: 14, easeFactor: 0.85, recalibrateAfterDays: 28, recalibrateFactor: 0.7 },
   monthly: { intervalDays: 30, maxPerWorkout: 1, postponeDays: 3, maxIncreaseReps: 3, maxIncreaseSeconds: 15 },

@@ -84,8 +84,8 @@ function Detail({ data, h }: { data: AppData; h: HistoryEntry }) {
   )
 }
 
-function Values({ points, unit }: { points: { date: string; value: number; valid: boolean }[]; unit: string }) {
-  return <p className="values num">{points.slice(-4).reverse().map((p) => <span key={p.date}>{fmtShort(p.date)}: <b>{p.value}{unit}</b>{p.valid ? '' : ' (не в залік)'}</span>)}</p>
+function Values({ points, unit }: { points: { date: string; value: number; note?: string }[]; unit: string }) {
+  return <p className="values num">{points.slice(-4).reverse().map((p) => <span key={p.date}>{fmtShort(p.date)}: <b>{p.value}{unit}</b>{p.note ? ` (${p.note})` : ''}</span>)}</p>
 }
 
 function ByExercise({ data }: { data: AppData }) {

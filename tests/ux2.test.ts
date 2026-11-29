@@ -21,6 +21,7 @@ import { MemoryBackend } from '../src/storage/backend.ts'
 import { Repo, MIRROR_KEY, type KeyStore } from '../src/storage/repo.ts'
 import { buildBackup, parseBackup } from '../src/storage/backup.ts'
 import { validateData } from '../src/storage/validate.ts'
+import { SCHEMA_VERSION } from '../src/storage/schema.ts'
 import { keepAwake } from '../src/services/wakeLock.ts'
 import { band, calibrate, calibrateDay, record, session, withBands } from './fixtures.ts'
 
@@ -115,7 +116,8 @@ test('«не відпочивший» у калібруванні: важче в
   const lowTired = applyCalibration(d, { ...record(d, 'band-row', 10, D, { load: L('b1'), testType: 'monthly' }), conditions: { fullRom: true, controlledTempo: true, rested: false } })
   assert.deepEqual(row(lowTired).targets, row(d).targets, 'втома не привід і знижувати')
   const form = applyCalibration(d, record(d, 'band-row', 12, D, { load: L('b1'), testType: 'monthly', technique: 'degraded' }))
-  assert.ok(row(form).targets[0] < row(d).targets[0])
+  // UX.3: непридатний тест не змінює постійні цілі; порушена техніка — тимчасове полегшення
+  assert.deepEqual([row(form).targets, row(form).rampFactor], [row(d).targets, CONFIG.breaks.easeFactor])
   const first = applyCalibration(withBands(), { ...record(withBands(), 'band-row', 40, D), conditions: { fullRom: false, controlledTempo: true, rested: true } })
   assert.equal(row(first).pendingTest, null)
 })
@@ -164,7 +166,8 @@ test('скорочене й часткове тренування не змін�
   const one = session(d0, 'upper', D, (t) => t! - 3, { mode: 'short' })
   assert.deepEqual(row(one).targets, [12, 11, 10])
   const twice = session(one, 'upper', addDays(D, 3), (t) => t! - 3, { mode: 'short' })
-  assert.deepEqual(row(twice).targets, [9, 8, 8], 'два невиконання: знижено виконані, третій лише щоб зберегти порядок')
+  // UX.3: скорочений план не знижує постійні цілі — лише тимчасово полегшує наступне тренування
+  assert.deepEqual([row(twice).targets, row(twice).rampFactor, codes(twice)], [[12, 11, 10], CONFIG.breaks.easeFactor, ['SHORT_EASE']])
 })
 
 test('перерва >28 днів: два кроки повернення, потім рекомендація повторного калібрування', () => {
@@ -311,7 +314,7 @@ test('перехід версій: дані v2 (з активним тренув
   const repo = new Repo(b, new Keys())
   const r = await repo.load()
   assert.equal(r.status, 'ok')
-  assert.equal(repo.data.schemaVersion, 3)
+  assert.equal(repo.data.schemaVersion, SCHEMA_VERSION)
   assert.equal(repo.data.history.length, raw.history.length)
   assert.equal(repo.data.calibrations.length, raw.calibrations.length)
   assert.equal(repo.data.active!.results.length, 1)
@@ -325,9 +328,10 @@ test('перехід версій: дані v2 (з активним тренув
 })
 
 test('дані новішої версії не чіпаються', async () => {
-  const b = new MemoryBackend(); b.value = { schemaVersion: 4, revision: 1 }
+  const newer = SCHEMA_VERSION + 1
+  const b = new MemoryBackend(); b.value = { schemaVersion: newer, revision: 1 }
   assert.equal((await new Repo(b, new Keys()).load()).status, 'newer')
-  assert.deepEqual(b.value, { schemaVersion: 4, revision: 1 })
+  assert.deepEqual(b.value, { schemaVersion: newer, revision: 1 })
   assert.equal(b.stashed.size, 0)
 })
 

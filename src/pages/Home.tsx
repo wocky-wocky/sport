@@ -133,7 +133,7 @@ export default function Home() {
         {soon && test && (
           <Row to={`/exercise/${test.exerciseId}`} icon={<span className="tile"><IconTarget size={20} /></span>}
             title={testTitle(test.kind, test.load, data.exercises[test.exerciseId]?.load)}
-            sub={`${getExercise(test.exerciseId).name} · ${test.date <= today ? 'у найближчому тренуванні цієї групи' : fmtRelative(test.date)}`} />
+            sub={`${test.date <= today ? 'Вже час' : fmtRelative(test.date)} · ${getExercise(test.exerciseId).name}`} />
         )}
         {remind.backup && <Row to="/settings#backup" icon={<span className="tile"><IconDownload size={20} /></span>} title="Зроби резервну копію" />}
       </div>
