@@ -11,9 +11,10 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // оновлення застосовується лише за згодою — не перезавантажуємо посеред тренування
+      registerType: 'prompt',
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,glb,webp}'], maximumFileSizeToCacheInBytes: 4 * 1024 * 1024 },
+      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,glb,webp,woff2}'], maximumFileSizeToCacheInBytes: 4 * 1024 * 1024 },
       manifest: {
         name: 'Sport',
         short_name: 'Sport',
@@ -23,7 +24,7 @@ export default defineConfig({
         scope: base,
         display: 'standalone',
         background_color: '#1D1B1C',
-        theme_color: '#C8FA3D',
+        theme_color: '#1D1B1C',
         icons: [
           { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },

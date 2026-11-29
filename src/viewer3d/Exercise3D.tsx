@@ -1,7 +1,5 @@
 import { useEffect, useState, type ComponentType } from 'react'
 import { get3D, type Exercise3D } from './exercises3d'
-import { GroupIcon } from '../ui/icons'
-import { byId } from '../data/exercises'
 import Poster from './Poster'
 import './viewer.css'
 
@@ -23,20 +21,11 @@ export function preload3D() {
   else setTimeout(run, 1500)
 }
 
-export default function Exercise3DOrVideo({ id, compact = false }: { id: string; compact?: boolean }) {
+export default function Exercise3DView({ id, compact = false }: { id: string; compact?: boolean }) {
   const ex = get3D(id)
   const [, bump] = useState(0)
   useEffect(() => { if (ex && !Viewer) loadViewer().then(() => bump((n) => n + 1)).catch(() => {}) }, [ex])
-  if (!ex) {
-    // Для цієї вправи 3D-анімації ще немає
-    const meta = byId(id)
-    return (
-      <div className="placeholder-media" style={compact ? { aspectRatio: '16 / 8' } : undefined}>
-        <GroupIcon group={meta.group} size={40} />
-        <span>Анімація скоро</span>
-      </div>
-    )
-  }
+  if (!ex) return null
   if (!Viewer) {
     return <div className="v3"><div className={`v3-stage ${compact ? 'compact' : ''}`} style={!compact && ex.aspect ? { aspectRatio: ex.aspect } : undefined}><Poster id={ex.id} /><div className="v3-load"><span className="v3-spin" /></div></div></div>
   }

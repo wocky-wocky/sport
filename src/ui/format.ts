@@ -1,0 +1,37 @@
+import type { AppData, Day, Exercise, Load, Metric } from '../domain/types.ts'
+import { daysBetween, fromDay, toDay } from '../domain/dates.ts'
+import { variantOf } from '../domain/load.ts'
+
+export const fmtDate = (d: Day) => fromDay(d).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' })
+export const fmtShort = (d: Day) => fromDay(d).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' })
+export const fmtWeekday = (d: Day) => fromDay(d).toLocaleDateString('uk-UA', { weekday: 'long' })
+export const fmtRelative = (d: Day) => {
+  const n = daysBetween(toDay(), d)
+  return n === 0 ? 'сьогодні' : n === 1 ? 'завтра' : n === -1 ? 'вчора' : n > 1 && n < 7 ? fmtWeekday(d) : fmtDate(d)
+}
+export const fmtClock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
+export const fmtValue = (v: number, m: Metric) => (m === 'seconds' ? `${v} с` : `${v}`)
+export const minutes = (sec: number) => Math.max(1, Math.round(sec / 60))
+
+/** plural(3, ['підхід','підходи','підходів']) */
+export function plural(n: number, [one, few, many]: [string, string, string]) {
+  const a = n % 10, b = n % 100
+  return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many
+}
+export const count = (n: number, forms: [string, string, string]) => `${n} ${plural(n, forms)}`
+export const SETS: [string, string, string] = ['підхід', 'підходи', 'підходів']
+export const EXS: [string, string, string] = ['вправа', 'вправи', 'вправ']
+export const WORKOUTS: [string, string, string] = ['тренування', 'тренування', 'тренувань']
+
+export const bandOf = (data: AppData, id: string | null) => data.bands.find((b) => b.id === id)
+export const bandName = (data: AppData, id: string | null) =>
+  id == null ? 'Власна вага' : bandOf(data, id)?.name ?? (id.startsWith('legacy-') ? `Стара: ${id.slice(7)}` : 'Видалена резинка')
+
+export function loadLabel(data: AppData, ex: Exercise, load: Load) {
+  const v = variantOf(ex, load.variantId)
+  const setup = ex.setups.find((s) => s.id === load.setupId)?.name
+  const parts = [bandName(data, load.bandId)]
+  if (v && ex.variants.length > 1 && v.name !== 'Власна вага') parts.push(v.name)
+  if (setup && load.bandId) parts.push(setup)
+  return parts.join(' · ')
+}

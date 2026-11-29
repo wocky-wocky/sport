@@ -1,0 +1,94 @@
+/** Завершення тренування: історія, калібрування з тестів, прогресія. Повторний виклик нічого не дублює. */
+import type { ActiveWorkout, AppData, CalibrationRecord, ExerciseId, ExerciseState, HistoryEntry } from '../domain/types.ts'
+import { toDay } from '../domain/dates.ts'
+import { loadKey } from '../domain/load.ts'
+import { applyCalibration, makeDecision } from '../engine/calibration.ts'
+import { progressExercise } from '../engine/progression.ts'
+import { plannedSets } from './machine.ts'
+
+type States = HistoryEntry['statesBefore']
+
+const snapshot = (data: AppData, ids: ExerciseId[]): States =>
+  Object.fromEntries(ids.flatMap((id) => (data.exercises[id] ? [[id, data.exercises[id]]] : [])))
+
+/** Прогнати двигун по вже записаному тренуванню. */
+function applyOutcome(data: AppData, entry: HistoryEntry, at: string): AppData {
+  const ids = entry.items.map((i) => i.exerciseId)
+  let next: AppData = data
+  entry.items.forEach((item, index) => {
+    const id = item.exerciseId
+    const sets = entry.sets.filter((s) => s.itemIndex === index)
+    const feedback = entry.feedback[id] ?? {}
+    const state = next.exercises[id]
+    if (item.kind === 'test' && !feedback.pain) {
+      if (!sets.length) {
+        next = { ...next, decisions: [...next.decisions, makeDecision({ id: entry.id, at, date: entry.date, exerciseId: id, workoutId: entry.id }, 'SKIPPED_HOLD')] }
+        return
+      }
+      const degraded = feedback.technique === 'degraded'
+      const record: CalibrationRecord = {
+        id: `${entry.id}:test:${id}`, exerciseId: id, load: item.load, at, date: entry.date, value: sets[0].value, metric: sets[0].metric,
+        testType: item.testType === 'lighter' ? 'max' : item.testType!,
+        conditions: { fullRom: !degraded, controlledTempo: !degraded, rested: true },
+        technique: degraded ? 'degraded' : 'good', notes: '', workoutId: entry.id,
+      }
+      next = applyCalibration(next, record)
+      next = { ...next, exercises: { ...next.exercises, [id]: { ...next.exercises[id]!, lastPerformed: entry.date } } }
+      return
+    }
+    if (!state) return
+    // вправу перекалібрували, поки тренування чекало: старі підходи не рухають нову програму
+    if (loadKey(state.load) !== loadKey(item.load)) {
+      next = { ...next, decisions: [...next.decisions, makeDecision({ id: entry.id, at, date: entry.date, exerciseId: id, workoutId: entry.id }, 'NOT_ENOUGH_DATA')] }
+      return
+    }
+    const out = progressExercise({
+      state, item, sets, feedback, wellbeing: entry.wellbeing, mode: entry.mode,
+      date: entry.date, at, workoutId: entry.id, bands: next.bands,
+    })
+    next = { ...next, exercises: { ...next.exercises, [id]: out.state }, decisions: [...next.decisions, ...out.decisions] }
+  })
+  const done: HistoryEntry = { ...entry, statesAfter: snapshot(next, ids) }
+  return { ...next, history: [...next.history, done] }
+}
+
+export function finalizeWorkout(data: AppData): AppData {
+  const w: ActiveWorkout | null = data.active
+  if (!w || w.phase !== 'completed') return data
+  const cleared: AppData = { ...data, active: null }
+  if (data.history.some((h) => h.id === w.id)) return cleared
+  // нічого не виконано і болю не було — нема чого записувати
+  if (!w.results.length && !Object.values(w.feedback).some((f) => f?.pain)) return cleared
+  const end = w.finishedAt ?? w.startedAt
+  const planned = plannedSets(w.plan)
+  const entry: HistoryEntry = {
+    id: w.id, type: w.plan.type, mode: w.plan.mode, date: toDay(w.startedAt), startedAt: w.startedAt,
+    durationSec: Math.max(0, Math.round((end - w.startedAt - w.pausedMs) / 1000)),
+    status: w.results.length >= planned ? 'completed' : 'partial', plannedSets: planned,
+    items: w.plan.items, sets: w.results, feedback: w.feedback, wellbeing: null,
+    statesBefore: snapshot(data, w.plan.items.map((i) => i.exerciseId)), statesAfter: {},
+  }
+  return applyOutcome(cleared, entry, new Date(end).toISOString())
+}
+
+/** Чи ще можна перерахувати рішення: це останнє тренування і стан вправ відтоді не змінювався. */
+export function canReassess(data: AppData, workoutId: string) {
+  const last = data.history[data.history.length - 1]
+  return !!last && last.id === workoutId &&
+    Object.entries(last.statesAfter).every(([id, s]) => JSON.stringify(data.exercises[id as ExerciseId]) === JSON.stringify(s))
+}
+
+/** Необов'язкова оцінка на екрані підсумку: рішення перераховуються з початкового стану. */
+export function reassess(data: AppData, workoutId: string, feedback: HistoryEntry['feedback'], wellbeing: HistoryEntry['wellbeing']): AppData {
+  if (!canReassess(data, workoutId)) return data
+  const entry = data.history[data.history.length - 1]
+  const exercises: AppData['exercises'] = { ...data.exercises }
+  for (const [id, s] of Object.entries(entry.statesBefore)) exercises[id as ExerciseId] = s as ExerciseState
+  const base: AppData = {
+    ...data, exercises, history: data.history.slice(0, -1),
+    calibrations: data.calibrations.filter((c) => c.workoutId !== workoutId),
+    decisions: data.decisions.filter((d) => d.workoutId !== workoutId),
+  }
+  const at = data.decisions.find((d) => d.workoutId === workoutId)?.at ?? new Date(entry.startedAt).toISOString()
+  return applyOutcome(base, { ...entry, feedback, wellbeing }, at)
+}
