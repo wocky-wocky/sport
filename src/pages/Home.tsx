@@ -6,6 +6,7 @@ import { CONFIG } from '../domain/config.ts'
 import { buildPlan, nextTest } from '../engine/planner.ts'
 import { nextWorkout, weekView } from '../engine/schedule.ts'
 import { plannedSets } from '../workout/machine.ts'
+import { isComplete } from '../domain/sides.ts'
 import { reminders } from '../app/ops.ts'
 import { discardWorkout, dispatch, startWorkout } from '../app/workoutController.ts'
 import { useData } from '../app/store.ts'
@@ -47,7 +48,7 @@ export default function Home() {
       <section className="hero" aria-label="Перерване тренування">
         <p className="t-label">Тренування перервано</p>
         <h2 className="t-display">{DAY_LABEL[active.plan.type]}</h2>
-        <p className="hero-meta">Виконано {active.results.length} з {plannedSets(active.plan)} підходів{stale ? '. Минуло багато часу — можна завершити й зберегти виконане.' : ''}</p>
+        <p className="hero-meta">Виконано {active.results.filter(isComplete).length} з {plannedSets(active.plan)} підходів{stale ? '. Минуло багато часу — можна завершити й зберегти виконане.' : ''}</p>
         <button className="btn lime full xl" onClick={() => { unlockAudio(); dispatch({ type: 'CONTINUE' }); nav('/workout') }}><IconPlay />Продовжити тренування</button>
         <div className="row" style={{ marginTop: 'var(--s3)' }}>
           <button className="btn ghost grow" onClick={() => dispatch({ type: 'FINISH' })}>Завершити й зберегти</button>

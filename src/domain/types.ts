@@ -15,7 +15,23 @@ export type ExerciseId =
   | 'band-squat' | 'band-deadlift' | 'band-calf-raise' | 'plank'
 
 export interface Variant { id: string; name: string; usesBand: boolean }
-export interface Setup { id: string; name: string }
+export type Side = 'left' | 'right'
+/** Повторення по сторонах; null — сторону не виконано. */
+export interface SideValues { left: number | null; right: number | null }
+export interface Guide { technique: string[]; cue: string; safety: string[] }
+
+export interface Setup {
+  id: string
+  name: string
+  /** Сторони виконуються по черзі; ціль — на кожну. Лише для вправ на повторення. */
+  unilateral?: boolean
+  /** Ще не затверджено: програма не пропонує без режиму попереднього перегляду. */
+  unapproved?: boolean
+  /** Власна техніка, якщо загальна для вправи не підходить. */
+  guide?: Guide
+  /** Що приготувати перед кожною стороною. */
+  sideHint?: Record<Side, string>
+}
 
 export interface Exercise {
   id: ExerciseId
@@ -77,7 +93,10 @@ export interface CalibrationRecord {
   load: Load
   at: string
   date: Day
+  /** Для односторонньої вправи — слабша зі сторін. */
   value: number
+  /** Лише для односторонньої вправи. */
+  sides?: Record<Side, number>
   metric: Metric
   testType: TestType
   conditions: { fullRom: boolean; controlledTempo: boolean; rested: boolean }
@@ -137,7 +156,7 @@ export type ReasonCode =
   | 'RETURN_OK' | 'RETURN_HOLD' | 'RETURN_FAILED_REDUCE' | 'RETURN_RAMP' | 'RECALIBRATION_ADVISED' | 'RETURN_TEST'
   | 'PAIN_RESUMED' | 'EQUIPMENT_CHANGED' | 'TEST_SKIPPED'
   | 'CONTROL_CONFIRMED' | 'CONTROL_BASELINE' | 'CONTROL_DIP_HOLD' | 'CONTROL_DECLINE_EASE' | 'CONTROL_BELOW_PLAN' | 'RETURN_TEST_LOWERED'
-  | 'PARTIAL_HOLD' | 'PARTIAL_WORKOUT_HOLD' | 'SHORT_EASE' | 'PAIN_CALIBRATION_BLOCKED' | 'CALIBRATION_PROVISIONAL' | 'VARIANT_HIDDEN'
+  | 'SIDE_SKIPPED_HOLD' | 'PARTIAL_HOLD' | 'PARTIAL_WORKOUT_HOLD' | 'SHORT_EASE' | 'PAIN_CALIBRATION_BLOCKED' | 'CALIBRATION_PROVISIONAL' | 'VARIANT_HIDDEN'
 
 export interface Reason { code: ReasonCode; text: string }
 
@@ -163,6 +182,8 @@ export interface WorkoutItem {
   adjust: number
   adaptation: boolean
   reasons: Reason[]
+  /** Лише для односторонньої вправи: з якої сторони починати. */
+  firstSide?: Side
 }
 
 export type ExclusionCode = 'UNCALIBRATED' | 'BAND_UNAVAILABLE' | 'PAIN_PAUSED' | 'NEEDS_RECALIBRATION' | 'VARIANT_HIDDEN'
@@ -186,7 +207,10 @@ export interface SetResult {
   load: Load
   metric: Metric
   target: number | null
+  /** Для односторонньої вправи — слабша зі сторін; 0, якщо одну пропущено. */
   value: number
+  /** Лише для односторонньої вправи. */
+  sides?: SideValues
   /** Фактичний відпочинок після підходу, с. */
   restSec: number | null
   completedAt: number
@@ -202,7 +226,7 @@ export interface ExerciseFeedback {
 
 export type Phase =
   | 'warmup' | 'preparation' | 'activeSet' | 'setConfirmation'
-  | 'rest' | 'transition' | 'paused' | 'completed' | 'interrupted'
+  | 'sideSwitch' | 'rest' | 'transition' | 'paused' | 'completed' | 'interrupted'
 
 export interface ActiveWorkout {
   id: string
@@ -231,6 +255,8 @@ export interface ActiveWorkout {
   prepSec: number
   restOverrides: Partial<Record<ExerciseId, number>>
   results: SetResult[]
+  /** Вже пройдені сторони поточного підходу (null у значенні — сторону пропущено). */
+  sideDone?: Partial<SideValues> | null
   feedback: Partial<Record<ExerciseId, ExerciseFeedback>>
   /** Тренування завершили достроково кнопкою (не пройшовши план до кінця). */
   endedEarly: boolean
@@ -293,7 +319,7 @@ export interface LegacyData {
 }
 
 export interface AppData {
-  schemaVersion: 4
+  schemaVersion: 5
   revision: number
   createdAt: string
   settings: Settings

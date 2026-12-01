@@ -4,7 +4,9 @@ import { emptyData } from '../../src/storage/schema.ts'
 import { MemoryBackend } from '../../src/storage/backend.ts'
 import { buildBackup, parseBackup } from '../../src/storage/backup.ts'
 import { addDays, toDay, weekday } from '../../src/domain/dates.ts'
-import { band, calibrate, session } from '../fixtures.ts'
+import { PREVIEW } from '../../src/domain/availability.ts'
+import { applyCalibration } from '../../src/engine/calibration.ts'
+import { band, calibrate, record, session } from '../fixtures.ts'
 
 export async function makeProfiles(): Promise<Record<string, string>> {
   const today = toDay()
@@ -55,6 +57,15 @@ export async function makeProfiles(): Promise<Record<string, string>> {
   r = session(r, 'upper', ago(3), top, { id: 'demo-top-2' })
   out.heavier = { ...r, history: [...r.history, marker('lower', ago(2))] }
 
+  // UX.4: одноручний жим (незатверджений спосіб — лише для збірки попереднього перегляду)
+  PREVIEW.unapproved = true
+  const single = L('t1', 'under-one-foot-single-arm')
+  const sided = (d: AppData, date: Day) => applyCalibration(d, { ...record(d, 'band-press', 14, date, { load: single }), sides: { left: 14, right: 16 } })
+  const oneArm = (calibratedOn: Day) => seasoned(calibrate(sided(base(), calibratedOn), 'band-curl', 15, calibratedOn, { load: L('t1', 'under-feet') }), ago(4))
+  out.unilateral = { ...oneArm(ago(12)), history: [marker('lower', ago(2))] }
+  out.unilateralTest = { ...oneArm(ago(33)), history: [marker('lower', ago(2))] }
+  out.bilateral = { ...seasoned(calibrate(base(), 'band-press', 13, ago(12), { load: L('t1', 'under-feet') }), ago(4)), history: [marker('lower', ago(2))] }
+
   const files: Record<string, string> = {}
   for (const [name, data] of Object.entries(out)) {
     const text = JSON.stringify(await buildBackup(data, new MemoryBackend(), false))
@@ -62,5 +73,6 @@ export async function makeProfiles(): Promise<Record<string, string>> {
     if (!parsed.ok) throw new Error(`${name}: ${parsed.error}`)
     files[name] = text
   }
+  PREVIEW.unapproved = false
   return files
 }

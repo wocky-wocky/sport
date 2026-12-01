@@ -4,6 +4,7 @@ import { getExercise } from '../domain/catalog.ts'
 import { loadKey } from '../domain/load.ts'
 import { addDays, weekStart } from '../domain/dates.ts'
 import { exclusionOf, isComparableMax, isSuitableTest } from './calibration.ts'
+import { fmtSides, isComplete } from '../domain/sides.ts'
 
 export interface Point { date: Day; value: number; valid: boolean; note?: string }
 export interface LoadSeries {
@@ -32,9 +33,11 @@ export function exerciseSeries(data: AppData, id: ExerciseId): LoadSeries[] {
     if (c.exerciseId !== id) continue
     const excluded = exclusionOf(data, c)
     const note = excluded === 'equipment' ? 'стара гума' : excluded ? 'не в залік' : c.testType === 'submax' ? 'із запасом' : isSuitableTest(c) ? undefined : 'не в залік'
-    add(c.load, 'tests', { date: c.date, value: c.value, valid: isComparableMax(c) && !excluded, note })
+    add(c.load, 'tests', { date: c.date, value: c.value, valid: isComparableMax(c) && !excluded, note: [c.sides && fmtSides(c.sides), note].filter(Boolean).join(', ') || undefined })
   }
-  for (const h of data.history) for (const s of h.sets) if (s.exerciseId === id && s.kind === 'work') add(s.load, 'work', { date: h.date, value: s.value, valid: true })
+  for (const h of data.history) for (const s of h.sets) {
+    if (s.exerciseId === id && s.kind === 'work' && isComplete(s)) add(s.load, 'work', { date: h.date, value: s.value, valid: true, note: s.sides && fmtSides(s.sides) })
+  }
   const sorted = (m: Map<Day, Point>) => [...m.values()].sort((a, b) => a.date.localeCompare(b.date))
   return [...map.entries()].map(([key, e]) => {
     const work = sorted(e.work), tests = sorted(e.tests)
@@ -60,7 +63,7 @@ export function summary(data: AppData, today: Day) {
     week: inWeek.length,
     month: inMonth.length,
     monthMinutes: Math.round(inMonth.reduce((a, h) => a + h.durationSec, 0) / 60),
-    monthSets: inMonth.reduce((a, h) => a + h.sets.length, 0),
+    monthSets: inMonth.reduce((a, h) => a + h.sets.filter(isComplete).length, 0),
     total: program.length,
     regularity: expected ? Math.min(100, Math.round((recent / expected) * 100)) : null,
   }

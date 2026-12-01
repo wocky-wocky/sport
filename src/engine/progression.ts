@@ -7,6 +7,7 @@ import type { Band, Day, Decision, Difficulty, ExerciseFeedback, ExerciseState, 
 import { CONFIG } from '../domain/config.ts'
 import { getExercise } from '../domain/catalog.ts'
 import { stepLoad } from '../domain/load.ts'
+import { isComplete, isPerformed } from '../domain/sides.ts'
 import { floorFor, makeDecision } from './calibration.ts'
 
 const P = CONFIG.progression
@@ -34,7 +35,7 @@ export function increaseOne(targets: number[], performed: number, step: number, 
 export interface ProgressInput {
   state: ExerciseState
   item: WorkoutItem
-  /** Робочі підходи цієї вправи. */
+  /** Робочі підходи цієї вправи, зокрема з пропущеною стороною. */
   sets: SetResult[]
   feedback: ExerciseFeedback
   wellbeing: 'good' | 'tired' | null
@@ -59,8 +60,11 @@ export const execution = (item: WorkoutItem, sets: SetResult[]): Execution =>
  * оцінка (окрема вправи, далі загальна) → автоматична консервативна прогресія.
  */
 export function progressExercise(input: ProgressInput): { state: ExerciseState; decisions: Decision[] } {
-  const { state, item, sets, feedback, wellbeing, mode, date, at, workoutId, bands, endedEarly = false, rating = null } = input
+  const { state, item, sets: recorded, feedback, wellbeing, mode, date, at, workoutId, bands, endedEarly = false, rating = null } = input
   const ex = getExercise(state.exerciseId)
+  // доказом є лише підходи з обома сторонами
+  const sets = recorded.filter(isComplete)
+  const sideMissing = sets.length < recorded.length
   const floor = floorFor(ex)
   const [lo, hi] = ex.range
   const decisions: Decision[] = []
@@ -84,14 +88,14 @@ export function progressExercise(input: ProgressInput): { state: ExerciseState; 
   }
 
   const done = execution(item, sets)
-  if (sets.length) next.lastPerformed = date
+  if (recorded.some(isPerformed)) next.lastPerformed = date
 
   if (feedback.pain) {
     stop()
     next.painHold = true; next.painReturn = false; next.pendingTest = null; next.rampFactor = null
     say('PAIN_HOLD'); return end()
   }
-  if (done === 'skipped') { say(feedback.skipped ? 'SKIPPED_HOLD' : 'NOT_ENOUGH_DATA'); return end() }
+  if (done === 'skipped') { say(sideMissing ? 'SIDE_SKIPPED_HOLD' : feedback.skipped ? 'SKIPPED_HOLD' : 'NOT_ENOUGH_DATA'); return end() }
 
   const temporary = item.adjust < 1
   const degraded = feedback.technique === 'degraded'
@@ -111,7 +115,7 @@ export function progressExercise(input: ProgressInput): { state: ExerciseState; 
   if (done === 'partial') {
     if (!met || degraded) next.successStreak = 0
     if (degraded) next.topStreak = 0
-    say(degraded ? 'TECHNIQUE_HOLD' : temporary ? 'RETURN_HOLD' : 'PARTIAL_HOLD'); return end()
+    say(degraded ? 'TECHNIQUE_HOLD' : temporary ? 'RETURN_HOLD' : sideMissing ? 'SIDE_SKIPPED_HOLD' : 'PARTIAL_HOLD'); return end()
   }
 
   // ── Тимчасово полегшене тренування (після перерви, болю чи слабкого тесту) ──

@@ -2,6 +2,7 @@
  * Графік: заплановані дні тижня + адаптація. Послідовність верх/низ не губиться,
  * пропуски не накопичуються в борг, двох тренувань на день не буває.
  */
+import { isComplete } from '../domain/sides.ts'
 import type { AppData, Day, DayType, HistoryEntry } from '../domain/types.ts'
 import { CONFIG } from '../domain/config.ts'
 import { addDays, daysBetween, weekStart, weekday } from '../domain/dates.ts'
@@ -13,7 +14,7 @@ type Done = { date: Day; type: DayType; advances: boolean }
 export const programWorkouts = (history: HistoryEntry[]): Done[] =>
   history.filter((h): h is HistoryEntry & { type: DayType } => h.type !== 'legacy')
     // менше половини запланованого — тип тренування повторюється
-    .map((h) => ({ date: h.date, type: h.type, advances: h.sets.length * 2 >= h.plannedSets }))
+    .map((h) => ({ date: h.date, type: h.type, advances: h.sets.filter(isComplete).length * 2 >= h.plannedSets }))
     .sort((a, b) => a.date.localeCompare(b.date))
 
 export function nextType(done: Done[]): DayType {

@@ -3,8 +3,10 @@ import type { Exercise, Load } from '../domain/types.ts'
 import { demoLoad, fallbackMedia, resolveMedia, type Media } from './adapter.ts'
 import Viewer3D from '../viewer3d/Exercise3D.tsx'
 import { IconDumbbell } from '../ui/icons.tsx'
+import { guideFor } from '../domain/sides.ts'
 
-export default function ExerciseMedia({ ex, load, compact = false }: { ex: Exercise; load?: Load; compact?: boolean }) {
+/** `guide` — на екранах тренування: без демонстрації показати покрокову інструкцію, а не заглушку. */
+export default function ExerciseMedia({ ex, load, compact = false, guide = false }: { ex: Exercise; load?: Load; compact?: boolean; guide?: boolean }) {
   const shown = load ?? demoLoad(ex)
   const [broken, setBroken] = useState<string | null>(null)
   const [alt, setAlt] = useState(false)
@@ -23,6 +25,17 @@ export default function ExerciseMedia({ ex, load, compact = false }: { ex: Exerc
     )
   }
   if (media.kind === 'model3d') return <Viewer3D key={media.id} id={media.id} compact={compact} />
+  if (guide) {
+    const text = guideFor(ex, shown)
+    // прокручуваний блок має бути досяжним із клавіатури
+    return (
+      <div className="media-guide" role="region" tabIndex={0} aria-label={`Покрокова інструкція: ${ex.name}`}>
+        <p className="t-label">Як виконувати</p>
+        <ol className="steps">{text.technique.map((t) => <li key={t}>{t}</li>)}</ol>
+        <ul className="guide-safety">{text.safety.map((t) => <li key={t}>{t}</li>)}</ul>
+      </div>
+    )
+  }
   return (
     <div className={`placeholder-media ${compact ? 'compact' : ''}`}>
       <IconDumbbell size={36} />

@@ -1,7 +1,8 @@
 /** Список калібрування та покроковий майстер однієї вправи. Кожна вправа зберігається окремо. */
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
-import type { CalibrationRecord, Exercise, ExerciseId, Load, TestType } from '../domain/types.ts'
+import type { CalibrationRecord, Exercise, ExerciseId, Load, Side, SideValues, TestType } from '../domain/types.ts'
+import { guideFor, isUnilateral, setupOf, SIDE, sidesValue } from '../domain/sides.ts'
 import { DAY_LABEL, exercisesFor, findExercise, EXERCISES } from '../domain/catalog.ts'
 import { isHarder, isLoadAvailable, isUsableBand, loadKey, stepLoad, suggestLoad, variantOf } from '../domain/load.ts'
 import { toDay } from '../domain/dates.ts'
@@ -13,7 +14,7 @@ import { playCue, unlockAudio } from '../services/audio.ts'
 import { useWakeLock } from '../services/wakeLock.ts'
 import { uid } from '../services/uid.ts'
 import ExerciseMedia from '../media/ExerciseMedia.tsx'
-import { bandName, fmtShort, fmtValue, loadLabel } from '../ui/format.ts'
+import { bandName, fmtResult, fmtShort, loadLabel } from '../ui/format.ts'
 import { Header, Row, Section, Seg, Stepper, Swatch, Toggle, useArm } from '../ui/components/common.tsx'
 import { IconCheck, IconClose, IconTarget } from '../ui/icons.tsx'
 
@@ -48,7 +49,7 @@ export function CalibrationList() {
                 <Row key={ex.id} to={need ? '/bands/new' : `/calibrate/${ex.id}`}
                   icon={<span className={`tile ${s && !broken ? 'done' : ''}`}>{s && !broken ? <IconCheck size={22} /> : <IconTarget size={22} />}</span>}
                   title={ex.name}
-                  sub={need ? 'потрібна резинка' : s?.painHold ? 'на паузі через біль' : s?.painReturn ? 'повернення після болю' : broken ? 'змінилося обладнання — повтори' : c ? `${fmtValue(c.value, c.metric)} · ${fmtShort(c.date)}${s?.provisional ? ' · попереднє' : ''}` : 'ще ні'} />
+                  sub={need ? 'потрібна резинка' : s?.painHold ? 'на паузі через біль' : s?.painReturn ? 'повернення після болю' : broken ? 'змінилося обладнання — повтори' : c ? `${fmtResult(c)} · ${fmtShort(c.date)}${s?.provisional ? ' · попереднє' : ''}` : 'ще ні'} />
               )
             })}
           </div>
@@ -84,14 +85,15 @@ function Wizard({ ex }: { ex: Exercise }) {
   const [purpose, setPurpose] = useState<'control' | 'recalibrate'>(draftSaved?.purpose ?? 'control')
   const [testType, setTestType] = useState<'max' | 'submax'>(draftSaved?.testType ?? 'submax')
   const [value, setValue] = useState<number | null>(draftSaved?.value ?? null)
+  const [sides, setSides] = useState<SideValues>(draftSaved?.sides ?? NO_SIDES)
   const [rom, setRom] = useState(draftSaved?.rom ?? true)
   const [tempo, setTempo] = useState(draftSaved?.tempo ?? true)
   const [rested, setRested] = useState(draftSaved?.rested ?? true)
   const [pain, setPain] = useState(false)
   const [notes, setNotes] = useState(draftSaved?.notes ?? '')
   useEffect(() => {
-    if (step !== 'technique') saveDraft(ex.id, { day: toDay(), step, load, testType, purpose, value, rom, tempo, rested, notes })
-  }, [ex.id, step, load, testType, purpose, value, rom, tempo, rested, notes])
+    if (step !== 'technique') saveDraft(ex.id, { day: toDay(), step, load, testType, purpose, value, sides, rom, tempo, rested, notes })
+  }, [ex.id, step, load, testType, purpose, value, sides, rom, tempo, rested, notes])
   const top = useRef<HTMLDivElement>(null)
   const arm = useArm(step)
   useEffect(() => { top.current?.scrollTo(0, 0) }, [step])
@@ -127,13 +129,20 @@ function Wizard({ ex }: { ex: Exercise }) {
   const harder = !!state && !same && isLoadAvailable(ex, state.load, data.bands) && isHarder(ex, state.load, load, data.bands)
   const control = same && !state!.needsRecalibration && purpose === 'control'
   const kind: TestType = harder ? 'heavier' : control ? 'monthly' : testType
+  const uni = isUnilateral(ex.id, load)
+  /** Результат тесту; для односторонньої — слабша сторона, і лише коли є обидві. */
+  const result = !uni ? value : sides.left != null && sides.right != null ? sidesValue(sides) : null
+  const entered = uni ? result != null && result >= 1 : value != null && value >= 1
+  const gap = uni && result != null ? Math.abs(sides.left! - sides.right!) : 0
+  const guide = guideFor(ex, load)
   const draft = (): CalibrationRecord => ({
-    id: 'preview', exerciseId: ex.id as ExerciseId, load, at: new Date().toISOString(), date: toDay(), value: value ?? 0, metric: ex.metric,
+    id: 'preview', exerciseId: ex.id as ExerciseId, load, at: new Date().toISOString(), date: toDay(), value: result ?? 0, metric: ex.metric,
+    ...(uni ? { sides: { left: sides.left ?? 0, right: sides.right ?? 0 } } : {}),
     testType: kind, conditions: { fullRom: rom, controlledTempo: tempo, rested }, technique, notes: notes.trim(), workoutId: null,
   })
   // показуємо рівно ті цілі, які буде збережено
   const after = applyCalibration(data, draft())
-  const preview = { ...workingTargets(ex, value ?? 0, kind, technique), targets: after.exercises[ex.id]!.targets }
+  const preview = { ...workingTargets(ex, result ?? 0, kind, technique), targets: after.exercises[ex.id]!.targets }
   // пояснення рівно тих рішень, які буде збережено
   const verdicts = after.decisions.slice(data.decisions.length).filter((d) => !['CALIBRATED', 'CALIBRATION_TOO_EASY', 'CALIBRATION_TOO_HARD'].includes(d.code))
   const reference = [...data.calibrations].reverse().find((c) => c.exerciseId === ex.id && loadKey(c.load) === loadKey(load) && !exclusionOf(data, c))
@@ -156,15 +165,15 @@ function Wizard({ ex }: { ex: Exercise }) {
     saveDraft(ex.id, null)
     nav('/calibrate', { replace: true, state: { saved: ex.id } })
   }
-  const retry = (l: Load) => { setLoad(l); setValue(null); setStep('perform') }
+  const retry = (l: Load) => { setLoad(l); setValue(null); setSides(NO_SIDES); setStep('perform') }
   const index = STEPS.indexOf(step)
 
   const body = {
     technique: (
       <>
         <ExerciseMedia ex={ex} load={load} />
-        <ol className="steps">{ex.technique.map((t) => <li key={t}>{t}</li>)}</ol>
-        {ex.safety.map((t) => <p key={t} className="callout">{t}</p>)}
+        <ol className="steps">{guide.technique.map((t) => <li key={t}>{t}</li>)}</ol>
+        {guide.safety.map((t) => <p key={t} className="callout">{t}</p>)}
       </>
     ),
     warmup: (
@@ -198,6 +207,13 @@ function Wizard({ ex }: { ex: Exercise }) {
                 <div className="chips">{setups.map((s) => <button key={s.id} className={`chip-btn ${s.id === load.setupId ? 'on' : ''}`} onClick={() => setLoad({ ...load, setupId: s.id })}>{s.name}</button>)}</div>
               </fieldset>
             )}
+            {/* спосіб із власною технікою відрізняється від показаної на першому кроці */}
+            {setupOf(ex, load)?.guide && (
+              <fieldset><legend className="t-label">Техніка для цього способу</legend>
+                <ol className="steps">{guide.technique.map((t) => <li key={t}>{t}</li>)}</ol>
+                {guide.safety.map((t) => <p key={t} className="callout">{t}</p>)}
+              </fieldset>
+            )}
           </>
         )}
         {same && !state!.needsRecalibration && (
@@ -217,11 +233,20 @@ function Wizard({ ex }: { ex: Exercise }) {
     perform: (
       <>
         <p className="t-body muted">{loadLabel(data, ex, load)}</p>
-        <p className="cue">{ex.cue}</p>
-        {ex.metric === 'seconds' ? <HoldTimer value={value} onChange={setValue} settings={data.settings} /> : (
+        <p className="cue">{guide.cue}</p>
+        {uni ? (
+          <>
+            <p className="target">Протестуй обидві руки в один день, між ними відпочинь. Введи повторення кожної.</p>
+            {(['left', 'right'] as Side[]).map((side) => (
+              <fieldset key={side}><legend className="t-label">{SIDE[side].hand}</legend>
+                <Stepper value={sides[side]} onChange={(v) => setSides((s) => ({ ...s, [side]: v }))} unit={`повторень ${SIDE[side].handIns}`} />
+              </fieldset>
+            ))}
+          </>
+        ) : ex.metric === 'seconds' ? <HoldTimer value={value} onChange={setValue} settings={data.settings} /> : (
           <><p className="target">Виконай і введи кількість правильних повторень</p><Stepper value={value} onChange={setValue} unit="повторень" /></>
         )}
-        <p className="refs num">{reference ? `Довідка — минулого разу в тесті: ${fmtValue(reference.value, reference.metric)} (${fmtShort(reference.date)})` : 'З цим навантаженням тесту ще не було'}</p>
+        <p className="refs num">{reference ? `Довідка — минулого разу в тесті: ${fmtResult(reference)} (${fmtShort(reference.date)})` : 'З цим навантаженням тесту ще не було'}</p>
         <fieldset><legend className="t-label">Умови</legend>
           <div className="card flush list">
             <Toggle label="Повна амплітуда" checked={rom} onChange={setRom} />
@@ -238,9 +263,11 @@ function Wizard({ ex }: { ex: Exercise }) {
     ) : (
       <>
         <div className="card stats">
-          <div className="stat"><b>{value ?? '—'}</b><span>{ex.metric === 'seconds' ? 'секунд у тесті' : 'повторень у тесті'}</span></div>
-          <div className="stat"><b>{preview.targets.join('/')}</b><span>робочі цілі</span></div>
+          <div className="stat"><b>{result ?? '—'}</b><span>{uni ? 'слабша рука' : ex.metric === 'seconds' ? 'секунд у тесті' : 'повторень у тесті'}</span></div>
+          <div className="stat"><b>{preview.targets.join('/')}</b><span>{uni ? 'цілі на кожну руку' : 'робочі цілі'}</span></div>
         </div>
+        {uni && <p className="t-body num">{SIDE.left.hand}: {sides.left ?? '—'} · {SIDE.right.hand.toLowerCase()}: {sides.right ?? '—'}. Програма рахується від слабшої.</p>}
+        {gap > CONFIG.calibration.sideGapNotice && <p className="callout">Різниця між руками — {gap} повт. Це лише інформація, а не оцінка здоров’я. Якщо є біль чи вона тебе турбує, звернись до фахівця.</p>}
         <p className="t-body">{loadLabel(data, ex, load)}</p>
         {control ? null : <p className="t-cap">Перші тижні — по 2 підходи. Ціль — стартовий орієнтир ({Math.round((ex.metric === 'seconds' ? CONFIG.calibration.holdFraction : kind === 'submax' ? CONFIG.calibration.submaxFraction : CONFIG.calibration.maxFraction) * 100)}% від результату), а не точний запас повторень.</p>}
         {verdicts.map((d) => <p key={d.code} className="callout">{d.text}</p>)}
@@ -265,8 +292,8 @@ function Wizard({ ex }: { ex: Exercise }) {
       <div className="session-foot row" onClickCapture={arm}>
         {index > 0 && <button className="btn ghost" onClick={() => setStep(STEPS[index - 1])}>Назад</button>}
         {step === 'result'
-          ? (pain ? <button className="btn lime grow xl" onClick={exit}>Закрити</button> : <button className="btn lime grow xl" onClick={save}>Зберегти</button>)
-          : <button className="btn lime grow xl" disabled={step === 'perform' && (value == null || value < 1) && !pain} onClick={() => setStep(STEPS[index + 1])}>{step === 'perform' ? (value == null && !pain ? 'Введи результат' : 'Показати результат') : 'Далі'}</button>}
+          ? (pain ? <button className="btn lime grow xl" onClick={exit}>Закрити</button> : <button className="btn lime grow xl" disabled={!entered} onClick={save}>Зберегти</button>)
+          : <button className="btn lime grow xl" disabled={step === 'perform' && !entered && !pain} onClick={() => setStep(STEPS[index + 1])}>{step === 'perform' ? (result == null && !pain ? (uni ? 'Введи обидві руки' : 'Введи результат') : 'Показати результат') : 'Далі'}</button>}
       </div>
     </div>
   )
@@ -311,12 +338,14 @@ function HoldTimer({ value, onChange, settings }: { value: number | null; onChan
   )
 }
 
-interface Draft { day: string; step: Step; load: Load | null; testType: 'max' | 'submax'; purpose?: 'control' | 'recalibrate'; value: number | null; rom: boolean; tempo: boolean; rested: boolean; notes: string }
+const NO_SIDES: SideValues = { left: null, right: null }
+interface Draft { day: string; step: Step; load: Load | null; testType: 'max' | 'submax'; purpose?: 'control' | 'recalibrate'; value: number | null; sides?: SideValues; rom: boolean; tempo: boolean; rested: boolean; notes: string }
 const draftKey = (id: string) => `sport.calibration-draft.${id}`
 function loadDraft(id: string): Draft | null {
   try {
     const d = JSON.parse(localStorage.getItem(draftKey(id)) ?? 'null') as Draft | null
-    return d && d.day === toDay() && STEPS.includes(d.step) && (d.value === null || Number.isFinite(d.value)) ? d : null
+    const num = (v: unknown) => v === null || Number.isFinite(v)
+    return d && d.day === toDay() && STEPS.includes(d.step) && num(d.value) && (!d.sides || (num(d.sides.left) && num(d.sides.right))) ? d : null
   } catch { return null }
 }
 function saveDraft(id: string, d: Draft | null) {

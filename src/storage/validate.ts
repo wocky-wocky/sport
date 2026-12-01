@@ -2,6 +2,7 @@
 import type { AppData } from '../domain/types.ts'
 import { EXERCISES } from '../domain/catalog.ts'
 import { defaultSettings, SCHEMA_VERSION } from './schema.ts'
+import { isUnilateral, sidesValue } from '../domain/sides.ts'
 
 type Check = (v: unknown, path: string, errors: string[]) => void
 
@@ -29,10 +30,12 @@ const record = (c: Check): Check => (v, p, e) => {
   for (const [k, x] of Object.entries(v)) c(x, `${p}.${k}`, e)
 }
 
+const optional = (c: Check): Check => (v, p, e) => { if (v !== undefined) c(v, p, e) }
+const side = oneOf('left', 'right')
 const exerciseId = oneOf(...EXERCISES.map((x) => x.id))
 const load = obj({ variantId: id, bandId: nullable(id), setupId: str })
-const setResult = obj({ key: id, exerciseId, itemIndex: count, setIndex: count, kind: oneOf('work', 'test'), load, metric: oneOf('reps', 'seconds'), value: count, completedAt: num })
-const item = obj({ exerciseId, kind: oneOf('work', 'test'), load, targets: arr(count), restSec: count, adjust: num, reasons: arr(obj({ code: str, text: str })) })
+const setResult = obj({ key: id, exerciseId, itemIndex: count, setIndex: count, kind: oneOf('work', 'test'), load, metric: oneOf('reps', 'seconds'), value: count, completedAt: num, sides: optional(obj({ left: nullable(count), right: nullable(count) })) })
+const item = obj({ exerciseId, kind: oneOf('work', 'test'), load, targets: arr(count), restSec: count, adjust: num, reasons: arr(obj({ code: str, text: str })), firstSide: optional(side) })
 const state = obj({
   exerciseId, load, calibrationId: str, startDate: day, lastCalibrationDate: day, targets: arr(count),
   successes: count, failStreak: count, topStreak: count, techniqueStreak: count, restBonusSec: count,
@@ -42,9 +45,10 @@ const state = obj({
 })
 const active = obj({
   id, plan: obj({ type: oneOf('upper', 'lower'), mode: oneOf('full', 'short'), warmupSec: count, items: arr(item) }),
-  phase: oneOf('warmup', 'preparation', 'activeSet', 'setConfirmation', 'rest', 'transition', 'paused', 'completed', 'interrupted'),
+  phase: oneOf('warmup', 'preparation', 'activeSet', 'setConfirmation', 'sideSwitch', 'rest', 'transition', 'paused', 'completed', 'interrupted'),
   itemIndex: count, setIndex: count, startedAt: num, phaseAt: num, deadline: nullable(num), timerSec: count, pausedMs: count, lastTickAt: num,
   prepSec: count, endedEarly: bool, results: arr(setResult), feedback: record(obj({})), restOverrides: record(count),
+  sideDone: optional(nullable(obj({ left: optional(nullable(count)), right: optional(nullable(count)) }))),
 })
 
 const appData = obj({
@@ -63,11 +67,12 @@ const appData = obj({
     id, exerciseId, load, at: str, date: day, value: count, metric: oneOf('reps', 'seconds'),
     testType: oneOf('max', 'submax', 'monthly', 'heavier', 'return'), technique: oneOf('good', 'degraded'), notes: str,
     conditions: obj({ fullRom: bool, controlledTempo: bool, rested: bool }), workoutId: nullable(str), excluded: oneOf(undefined, 'blocked', 'equipment'),
+    sides: optional(obj({ left: count, right: count })),
   })),
   exercises: record(state),
   history: arr(obj({
     id, type: oneOf('upper', 'lower', 'legacy'), mode: oneOf('full', 'short'), date: day, startedAt: num, durationSec: count,
-    status: oneOf('completed', 'partial'), plannedSets: count, items: arr(item), sets: arr(obj({ key: id, exerciseId: str, value: count })),
+    status: oneOf('completed', 'partial'), plannedSets: count, items: arr(item), sets: arr(obj({ key: id, exerciseId: str, value: count, sides: optional(obj({ left: nullable(count), right: nullable(count) })) })),
     feedback: record(obj({})), statesBefore: record(state), statesAfter: record(state), endedEarly: bool, rating: nullable(oneOf('easy', 'ok', 'hard')),
   })),
   decisions: arr(obj({ id, code: str, text: str, date: day, exerciseId: str })),
@@ -76,6 +81,21 @@ const appData = obj({
   photos: arr(obj({ id, date: day, view: oneOf('front', 'side', 'back') })),
   lastBackupAt: nullable(str),
 })
+
+/**
+ * Результати по сторонах мають бути саме там, де спосіб односторонній, а значення — відповідати слабшій
+ * стороні: інакше одностороннє змішалося б із двостороннім.
+ */
+function checkSides(d: AppData, errors: string[]) {
+  const known = new Set<string>(EXERCISES.map((x) => x.id))
+  const records = [...d.calibrations, ...d.history.flatMap((h) => h.sets), ...(d.active?.results ?? [])]
+  for (const r of records) {
+    // записи першої версії не мають поточних вправ і навантажень
+    if (!known.has(r.exerciseId) || !r.load) continue
+    if (isUnilateral(r.exerciseId, r.load) !== !!r.sides) { errors.push(`${r.exerciseId}: сторони не відповідають способу виконання`); return }
+    if (r.sides && r.value !== sidesValue(r.sides)) { errors.push(`${r.exerciseId}: значення не відповідає слабшій стороні`); return }
+  }
+}
 
 /** Нові необов'язкові налаштування отримують значення за замовчуванням. */
 export function withDefaults(raw: unknown): unknown {
@@ -90,6 +110,7 @@ export function validateData(raw: unknown): { ok: true; data: AppData } | { ok: 
   if (!errors.length) {
     const d = value as AppData
     const unique = (list: { id: string }[], name: string) => { if (new Set(list.map((x) => x.id)).size !== list.length) errors.push(`${name}: повторювані ідентифікатори`) }
+    checkSides(d, errors)
     unique(d.bands, 'bands'); unique(d.history, 'history'); unique(d.calibrations, 'calibrations')
     // колір вставляється в стилі, тому лише #RRGGBB
     if (d.bands.some((b) => !/^#[0-9a-fA-F]{6}$/.test(b.color))) errors.push('bands: некоректний колір')

@@ -7,14 +7,14 @@ import { PREVIOUS, type Backend } from './backend.ts'
 import { emptyData, SCHEMA_VERSION } from './schema.ts'
 import { validateData } from './validate.ts'
 import { photoIds } from './backup.ts'
-import { isV1, isV2, isV3, migrateV1, upgrade, V1_KEY } from './migrate.ts'
+import { isV1, isV2, isV3, isV4, migrateV1, upgrade, V1_KEY } from './migrate.ts'
 
 export const MIRROR_KEY = 'sport.v2.active'
 export type KeyStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 export type SaveError = 'quota' | 'conflict' | 'other' | 'newer'
 
-const isOld = (raw: unknown) => isV2(raw) || isV3(raw)
+const isOld = (raw: unknown) => isV2(raw) || isV3(raw) || isV4(raw)
 const isNewer = (raw: unknown) => !!raw && typeof raw === 'object' && Number((raw as { schemaVersion?: unknown }).schemaVersion) > SCHEMA_VERSION
 export type Loaded =
   | { status: 'ok'; data: AppData; migrated: boolean }

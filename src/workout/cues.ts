@@ -21,8 +21,9 @@ export function cuesFor(prev: ActiveWorkout | null, next: ActiveWorkout | null, 
   if (prev.phase === 'rest' && (next.phase === 'activeSet' || next.phase === 'preparation')) out.push('restDone')
   if (next.phase === 'transition' && prev.phase !== 'transition' && prev.phase !== 'paused' && prev.phase !== 'interrupted') out.push('nextExercise')
   if (prev.phase === 'transition' && next.phase === 'preparation') out.push('restDone')
-  // останні 3 секунди підготовки та відпочинку
-  if (next.phase === prev.phase && (next.phase === 'preparation' || next.phase === 'rest' || next.phase === 'transition')) {
+  if (prev.phase === 'sideSwitch' && next.phase === 'activeSet') out.push('restDone')
+  // останні 3 секунди підготовки, зміни сторони та відпочинку
+  if (next.phase === prev.phase && (next.phase === 'preparation' || next.phase === 'sideSwitch' || next.phase === 'rest' || next.phase === 'transition')) {
     const a = remainingSec(prev, prevNow)
     const b = remainingSec(next, now)
     if (b != null && a !== b && b >= 1 && b <= 3) out.push('tick')

@@ -2,10 +2,11 @@
  * Стан активного тренування. Чистий reducer: час передається ззовні, залишок завжди
  * рахується з дедлайнів, а не з кількості тіків. `idle` — це відсутність активного тренування.
  */
-import type { ActiveWorkout, ExerciseFeedback, ExerciseId, Phase, SetResult, WorkoutItem, WorkoutPlan } from '../domain/types.ts'
+import type { ActiveWorkout, ExerciseFeedback, ExerciseId, Phase, SetResult, Side, SideValues, WorkoutItem, WorkoutPlan } from '../domain/types.ts'
 import { CONFIG } from '../domain/config.ts'
 import { getExercise } from '../domain/catalog.ts'
 import { loadKey } from '../domain/load.ts'
+import { isPerformed, isUnilateral, otherSide, sidesValue } from '../domain/sides.ts'
 
 const T = CONFIG.timing
 
@@ -17,6 +18,7 @@ export type WorkoutEvent =
   | { type: 'READY' }
   | { type: 'COMPLETE_SET'; key: string; value: number }
   | { type: 'STOP_TIMED'; key: string }
+  | { type: 'SKIP_SIDE'; key: string }
   | { type: 'REDO_SET' }
   | { type: 'SKIP_REST'; key: string }
   | { type: 'ADJUST_REST'; deltaSec: number; remember: boolean }
@@ -33,6 +35,14 @@ export const currentItem = (w: ActiveWorkout) => w.plan.items[w.itemIndex]
 export const setsIn = (i: WorkoutItem) => (i.kind === 'test' ? 1 : i.targets.length)
 export const setKey = (w: ActiveWorkout) => `${w.id}:${w.itemIndex}:${w.setIndex}`
 export const isTimed = (i: WorkoutItem) => getExercise(i.exerciseId).metric === 'seconds'
+export const isSided = (i: WorkoutItem) => isUnilateral(i.exerciseId, i.load)
+/** Сторона, яку зараз виконують або готують. */
+export const sideOf = (w: ActiveWorkout): Side => {
+  const first = currentItem(w).firstSide ?? 'left'
+  return w.sideDone && first in w.sideDone ? otherSide(first) : first
+}
+/** Ключ дії з результатом: у односторонній вправі — окремий на кожну сторону, щоб подвійний тап не зарахував обидві. */
+export const stepKey = (w: ActiveWorkout) => (isSided(currentItem(w)) ? `${setKey(w)}:${sideOf(w)}` : setKey(w))
 export const targetOf = (w: ActiveWorkout) => (currentItem(w).kind === 'test' ? null : currentItem(w).targets[w.setIndex])
 export const plannedSets = (p: WorkoutPlan) => p.items.reduce((a, i) => a + setsIn(i), 0)
 export const remainingSec = (w: ActiveWorkout, now: number) => {
@@ -80,15 +90,18 @@ const complete = (w: ActiveWorkout, now: number): ActiveWorkout => ({
   pausedMs: w.pausedMs + (w.pausedAt == null ? 0 : Math.max(0, now - w.pausedAt)),
 })
 
-function record(w: ActiveWorkout, value: number, source: SetResult['source'], now: number): ActiveWorkout {
+function resultOf(w: ActiveWorkout, value: number, source: SetResult['source'], now: number, sides?: SideValues): SetResult {
   const item = currentItem(w)
-  const key = setKey(w)
-  if (w.results.some((r) => r.key === key)) return w
-  const result: SetResult = {
-    key, exerciseId: item.exerciseId, itemIndex: w.itemIndex, setIndex: w.setIndex, kind: item.kind, load: item.load,
-    metric: getExercise(item.exerciseId).metric, target: targetOf(w), value, restSec: null, completedAt: now, source,
+  return {
+    key: setKey(w), exerciseId: item.exerciseId, itemIndex: w.itemIndex, setIndex: w.setIndex, kind: item.kind, load: item.load,
+    metric: getExercise(item.exerciseId).metric, target: targetOf(w), value, ...(sides ? { sides } : {}), restSec: null, completedAt: now, source,
   }
-  const done = { ...w, results: [...w.results, result] }
+}
+
+function record(w: ActiveWorkout, value: number, source: SetResult['source'], now: number, sides?: SideValues): ActiveWorkout {
+  const item = currentItem(w)
+  if (w.results.some((r) => r.key === setKey(w))) return w
+  const done: ActiveWorkout = { ...w, results: [...w.results, resultOf(w, value, source, now, sides)], ...(sides ? { sideDone: null } : {}) }
   if (w.setIndex + 1 < setsIn(item)) {
     const rest = w.restOverrides[item.exerciseId] ?? item.restSec
     return enter({ ...done, setIndex: w.setIndex + 1 }, 'rest', now, rest)
@@ -98,6 +111,29 @@ function record(w: ActiveWorkout, value: number, source: SetResult['source'], no
     return enter({ ...done, itemIndex: w.itemIndex + 1, setIndex: 0 }, 'transition', now, rest)
   }
   return complete(done, now)
+}
+
+const asSides = (d: Partial<SideValues>): SideValues => ({ left: d.left ?? null, right: d.right ?? null })
+
+/** Сторону виконано (число) чи пропущено (null). Після другої сторони записується підхід і йде повний відпочинок. */
+function finishSide(w: ActiveWorkout, value: number | null, now: number): ActiveWorkout {
+  const side = sideOf(w)
+  const sideDone: Partial<SideValues> = { ...w.sideDone, [side]: value }
+  if (!(otherSide(side) in sideDone)) {
+    // перед тестом — лише за підтвердженням; у робочому підході перехід сам після короткого відліку
+    return enter({ ...w, sideDone }, 'sideSwitch', now, currentItem(w).kind === 'test' ? null : T.sideSwitchSec)
+  }
+  const sides = asSides(sideDone)
+  return record(w, sidesValue(sides), 'manual', now, sides)
+}
+
+/** Вправу чи тренування припиняють між сторонами: виконана сторона лишається в історії незарахованим підходом. */
+function flushSide(w: ActiveWorkout, now: number): ActiveWorkout {
+  if (!w.sideDone) return w
+  const sides = asSides(w.sideDone)
+  const rest: ActiveWorkout = { ...w, sideDone: null }
+  if (!isPerformed({ sides }) || w.results.some((r) => r.key === setKey(w))) return rest
+  return { ...rest, results: [...w.results, resultOf(w, 0, 'manual', now, sides)] }
 }
 
 function leaveRest(w: ActiveWorkout, now: number, auto: boolean): ActiveWorkout {
@@ -113,7 +149,7 @@ function leaveRest(w: ActiveWorkout, now: number, auto: boolean): ActiveWorkout 
 function skipItem(w: ActiveWorkout, now: number): ActiveWorkout {
   if (w.itemIndex + 1 >= w.plan.items.length) return complete(w, now)
   const touched = w.results.some((r) => r.itemIndex === w.itemIndex)
-  const next = { ...w, itemIndex: w.itemIndex + 1, setIndex: 0 }
+  const next: ActiveWorkout = { ...w, itemIndex: w.itemIndex + 1, setIndex: 0, sideDone: null }
   return touched ? enter(next, 'transition', now, T.transitionMinSec) : prepare(next, now, false)
 }
 
@@ -127,7 +163,7 @@ function resume(w: ActiveWorkout, now: number): ActiveWorkout {
   }
   // Перерваний підхід на час починається заново — паузу не можна зарахувати як виконання.
   if (from === 'activeSet' && isTimed(currentItem(w))) return prepare(back, now, !wasInterrupted)
-  if (from === 'preparation' && wasInterrupted) return { ...back, deadline: null }
+  if ((from === 'preparation' || from === 'sideSwitch') && wasInterrupted) return { ...back, deadline: null }
   return back
 }
 
@@ -150,7 +186,8 @@ export function reduce(w: ActiveWorkout, e: WorkoutEvent, now: number): ActiveWo
       if (next.deadline == null || now < next.deadline) return next
       switch (next.phase) {
         case 'warmup': return prepare(next, now, false)
-        case 'preparation': return fresh ? startSet(next, now) : { ...next, deadline: null }
+        case 'preparation':
+        case 'sideSwitch': return fresh ? startSet(next, now) : { ...next, deadline: null }
         case 'rest':
         case 'transition': return leaveRest(next, now, fresh)
         case 'activeSet': {
@@ -172,6 +209,7 @@ export function reduce(w: ActiveWorkout, e: WorkoutEvent, now: number): ActiveWo
     case 'WARMUP_DONE':
       return w.phase === 'warmup' ? prepare({ ...w, lastTickAt: now }, now, false) : w
     case 'READY': {
+      if (w.phase === 'sideSwitch') return startSet({ ...w, lastTickAt: now }, now)
       if (w.phase !== 'preparation') return w
       const live = { ...w, lastTickAt: now }
       // на час: спершу відлік, щоб встигнути прийняти позу; повторний тап — почати одразу
@@ -179,12 +217,13 @@ export function reduce(w: ActiveWorkout, e: WorkoutEvent, now: number): ActiveWo
       return startSet(live, now)
     }
     case 'COMPLETE_SET': {
-      if (e.key !== setKey(w)) return w
+      if (e.key !== stepKey(w)) return w
       const item = currentItem(w)
       const manual = w.phase === 'activeSet' && !isTimed(item)
       if (!manual && w.phase !== 'setConfirmation') return w
       const value = Math.min(999, Math.max(0, Math.round(e.value)))
       if (item.kind === 'test' && value < 1) return w
+      if (isSided(item)) return finishSide({ ...w, lastTickAt: now }, value, now)
       return record({ ...w, lastTickAt: now }, value, manual ? 'manual' : 'confirmed', now)
     }
     case 'STOP_TIMED': {
@@ -193,6 +232,13 @@ export function reduce(w: ActiveWorkout, e: WorkoutEvent, now: number): ActiveWo
       // тест і підхід, перерваний фоном, вводяться тільки вручну; секундомір — лише довідка
       const held = target == null ? elapsedSec(w, now) : Math.min(target, elapsedSec(w, now))
       return { ...enter(w, 'setConfirmation', now), confirmValue: held, unverified: w.unverified }
+    }
+    case 'SKIP_SIDE': {
+      // тест без однієї сторони не має сенсу — його переносять або пропускають вправу
+      if (w.phase !== 'activeSet' && w.phase !== 'sideSwitch') return w
+      const item = currentItem(w)
+      if (!isSided(item) || item.kind !== 'work' || e.key !== stepKey(w)) return w
+      return finishSide({ ...w, lastTickAt: now }, null, now)
     }
     case 'REDO_SET':
       return w.phase === 'setConfirmation' ? prepare({ ...w, lastTickAt: now }, now, false) : w
@@ -220,9 +266,10 @@ export function reduce(w: ActiveWorkout, e: WorkoutEvent, now: number): ActiveWo
       return w.phase === 'interrupted' ? resume(w, now) : w
     case 'SKIP_EXERCISE': {
       if (currentItem(w).exerciseId !== e.exerciseId || w.phase === 'warmup' || w.phase === 'interrupted') return w
-      const done = w.results.some((r) => r.itemIndex === w.itemIndex)
+      const kept = flushSide(w, now)
+      const done = kept.results.some((r) => r.itemIndex === w.itemIndex && isPerformed(r))
       const patch: ExerciseFeedback = { ...(e.pain ? { pain: true } : {}), ...(done ? {} : { skipped: true }) }
-      const next = { ...w, lastTickAt: now, feedback: { ...w.feedback, [e.exerciseId]: { ...w.feedback[e.exerciseId], ...patch } } }
+      const next = { ...kept, lastTickAt: now, feedback: { ...w.feedback, [e.exerciseId]: { ...w.feedback[e.exerciseId], ...patch } } }
       return skipItem(next, now)
     }
     case 'REPLACE_ITEM': {
@@ -236,6 +283,6 @@ export function reduce(w: ActiveWorkout, e: WorkoutEvent, now: number): ActiveWo
     case 'FEEDBACK':
       return { ...w, feedback: { ...w.feedback, [e.exerciseId]: { ...w.feedback[e.exerciseId], ...e.patch } } }
     case 'FINISH':
-      return complete({ ...w, endedEarly: true }, now)
+      return complete({ ...flushSide(w, now), endedEarly: true }, now)
   }
 }

@@ -232,6 +232,27 @@ input[type=range] { width: 100%; height: 32px; accent-color: var(--lime); }
 .entry .step-val input { font-size: 52px; height: 60px; }
 .entry .step-btn { width: 60px; height: 60px; }
 
+/* Покрокова інструкція на місці відсутньої демонстрації. Тіні по краях — ознака, що текст прокручується. */
+.media-guide { overflow-y: auto; overscroll-behavior: contain; padding: var(--s3) var(--s4); border-radius: var(--r-md); background:
+  linear-gradient(var(--surface) 40%, transparent) top / 100% 32px no-repeat local,
+  linear-gradient(transparent, var(--surface) 60%) bottom / 100% 32px no-repeat local,
+  linear-gradient(#0000008c, transparent) top / 100% 12px no-repeat scroll,
+  linear-gradient(transparent, #0000008c) bottom / 100% 12px no-repeat scroll, var(--surface); }
+.media-guide > * + * { margin-top: var(--s2); }
+.media-guide .steps { font-size: 13px; line-height: 1.5; }
+.media-guide .steps li + li { margin-top: var(--s1); }
+.guide-safety { margin: var(--s2) 0 0; padding: var(--s2) 0 0 20px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.5; font-weight: 500; color: var(--text-2); }
+
+/* Односторонні вправи */
+.sidebar-now { display: flex; align-items: baseline; justify-content: space-between; padding: var(--s2) var(--s4); border-radius: var(--r-sm); background: var(--surface-2); font-size: 13px; font-weight: 600; color: var(--text-2); }
+.sidebar-now b { font-size: 17px; color: var(--lime); }
+.sideline { margin-top: var(--s2); font-size: 13px; line-height: 1.45; font-weight: 500; color: var(--text-2); }
+.sideline b { color: var(--text); }
+/* звичні дві дії лишаються на своїх місцях, пропуск сторони — окремим рядком під ними */
+.exit-row.sided { flex-wrap: wrap; row-gap: 0; }
+.exit-row.sided .btn { min-height: 40px; }
+.exit-row.sided .skip-side { order: 1; flex-basis: 100%; }
+
 /* Низькі екрани: головна дія й ціль лишаються на видноті */
 @media (max-height: 700px) {
   .session-body.fill { gap: 4px; }
@@ -240,6 +261,10 @@ input[type=range] { width: 100%; height: 32px; accent-color: var(--lime); }
   .entry .step-val input { font-size: 38px; height: 44px; }
   .entry .step-btn { width: 50px; height: 50px; }
   .entry .step-val span { display: none; }
+  .sidebar-now { padding-block: 2px; }
+  .session-body.switch > * + * { margin-top: var(--s2); }
+  .session-body.switch .bigtime { font-size: 64px; }
+  .sidebar-now b { font-size: 15px; }
   .btn.xl { min-height: 58px; }
   .bigtime { font-size: 72px; }
   .ring { width: 130px; height: 130px; }

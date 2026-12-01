@@ -3,6 +3,7 @@ import type { ActiveWorkout, AppData, CalibrationRecord, ExerciseId, ExerciseSta
 import { addDays, toDay } from '../domain/dates.ts'
 import { CONFIG } from '../domain/config.ts'
 import { loadKey } from '../domain/load.ts'
+import { isComplete, isPerformed } from '../domain/sides.ts'
 import { applyCalibration, makeDecision } from '../engine/calibration.ts'
 import { progressExercise } from '../engine/progression.ts'
 import { plannedSets } from './machine.ts'
@@ -22,7 +23,9 @@ function applyOutcome(data: AppData, entry: HistoryEntry, at: string): AppData {
     const feedback = entry.feedback[id] ?? {}
     const state = next.exercises[id]
     if (item.kind === 'test' && !feedback.pain) {
-      if (!sets.length) {
+      // тест без однієї сторони не є результатом
+      const result = sets.find(isComplete)
+      if (!result) {
         if (!state) return
         next = {
           ...next,
@@ -33,7 +36,8 @@ function applyOutcome(data: AppData, entry: HistoryEntry, at: string): AppData {
       }
       const degraded = feedback.technique === 'degraded'
       const record: CalibrationRecord = {
-        id: `${entry.id}:test:${id}`, exerciseId: id, load: item.load, at, date: entry.date, value: sets[0].value, metric: sets[0].metric,
+        id: `${entry.id}:test:${id}`, exerciseId: id, load: item.load, at, date: entry.date, value: result.value, metric: result.metric,
+        ...(result.sides ? { sides: result.sides as CalibrationRecord['sides'] } : {}),
         testType: item.testType === 'lighter' ? 'max' : item.testType!,
         // повідомлена втома робить тест непридатним для підвищення
         conditions: { fullRom: !degraded, controlledTempo: !degraded, rested: entry.wellbeing !== 'tired' },
@@ -64,9 +68,11 @@ function applyOutcome(data: AppData, entry: HistoryEntry, at: string): AppData {
 function postponeSkippedTests(data: AppData, w: ActiveWorkout): AppData {
   const date = toDay(w.startedAt)
   const at = new Date(w.finishedAt ?? w.startedAt).toISOString()
-  return w.plan.items.reduce((d, item) => {
+  return w.plan.items.reduce((d, item, index) => {
     const state = d.exercises[item.exerciseId]
-    if (item.kind !== 'test' || !state || !w.feedback[item.exerciseId]?.skipped) return d
+    // пропущено вправу цілком або обидві сторони тесту
+    const skipped = w.feedback[item.exerciseId]?.skipped || w.results.some((r) => r.itemIndex === index)
+    if (item.kind !== 'test' || !state || !skipped) return d
     return {
       ...d,
       exercises: { ...d.exercises, [item.exerciseId]: { ...state, testPostponedUntil: addDays(date, CONFIG.monthly.postponeDays) } },
@@ -81,13 +87,13 @@ export function finalizeWorkout(data: AppData): AppData {
   const cleared: AppData = { ...data, active: null }
   if (data.history.some((h) => h.id === w.id)) return cleared
   // нічого не виконано і болю не було — нема чого записувати
-  if (!w.results.length && !Object.values(w.feedback).some((f) => f?.pain)) return postponeSkippedTests(cleared, w)
+  if (!w.results.some(isPerformed) && !Object.values(w.feedback).some((f) => f?.pain)) return postponeSkippedTests(cleared, w)
   const end = w.finishedAt ?? w.startedAt
   const planned = plannedSets(w.plan)
   const entry: HistoryEntry = {
     id: w.id, type: w.plan.type, mode: w.plan.mode, date: toDay(w.startedAt), startedAt: w.startedAt,
     durationSec: Math.max(0, Math.round((end - w.startedAt - w.pausedMs) / 1000)),
-    status: w.results.length >= planned ? 'completed' : 'partial', plannedSets: planned,
+    status: w.results.filter(isComplete).length >= planned ? 'completed' : 'partial', plannedSets: planned,
     items: w.plan.items, sets: w.results, feedback: w.feedback, wellbeing: null, rating: null, endedEarly: w.endedEarly,
     statesBefore: snapshot(data, w.plan.items.map((i) => i.exerciseId)), statesAfter: {},
   }

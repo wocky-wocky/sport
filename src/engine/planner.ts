@@ -4,6 +4,7 @@ import { CONFIG } from '../domain/config.ts'
 import { exercisesFor, getExercise } from '../domain/catalog.ts'
 import { isLoadAvailable } from '../domain/load.ts'
 import { isLoadAllowed } from '../domain/availability.ts'
+import { isUnilateral, weakerSide } from '../domain/sides.ts'
 import { addDays, daysBetween } from '../domain/dates.ts'
 import { floorFor } from './calibration.ts'
 import { reason } from './reasons.ts'
@@ -41,6 +42,12 @@ export function easeFor(s: ExerciseState, today: Day) {
   return { factor: Math.min(byGap, s.rampFactor ?? 1), gap }
 }
 
+/** Для односторонньої вправи — з якої сторони почати; для решти поле відсутнє. */
+function withSide(data: AppData, item: WorkoutItem): WorkoutItem {
+  const { firstSide: _, ...rest } = item
+  return isUnilateral(item.exerciseId, item.load) ? { ...rest, firstSide: weakerSide(data, item.exerciseId, item.load) } : rest
+}
+
 function workItem(data: AppData, ex: Exercise, s: ExerciseState, mode: 'full' | 'short', today: Day): WorkoutItem {
   const B = CONFIG.breaks
   const { factor: adjust, gap } = easeFor(s, today)
@@ -59,10 +66,10 @@ function workItem(data: AppData, ex: Exercise, s: ExerciseState, mode: 'full' | 
   }
   if (s.painReturn && !codes.includes('PAIN_CHECK')) codes.push('PAIN_CHECK')
   if (adaptation && ex.sets > CONFIG.adaptation.sets) codes.push('ADAPTATION')
-  return {
+  return withSide(data, {
     exerciseId: ex.id, kind: 'work', testType: null, load: s.load, targets,
     restSec: restFor(ex, data) + s.restBonusSec, adjust, adaptation, reasons: codes.map(reason),
-  }
+  })
 }
 
 export function estimateSec(plan: Pick<WorkoutPlan, 'items' | 'warmupSec'>, prepSec: number = T.prepSec) {
@@ -71,8 +78,11 @@ export function estimateSec(plan: Pick<WorkoutPlan, 'items' | 'warmupSec'>, prep
     const ex = getExercise(item.exerciseId)
     const sets = item.kind === 'test' ? [ex.range[1]] : item.targets
     total += T.setupSec + prepSec
+    const sides = isUnilateral(item.exerciseId, item.load)
     sets.forEach((t, k) => {
-      total += ex.metric === 'seconds' ? t : t * ex.secPerRep
+      const one = ex.metric === 'seconds' ? t : t * ex.secPerRep
+      // ціль — на кожну сторону, між ними — зміна положення
+      total += sides ? 2 * one + T.sideSwitchSec : one
       if (k < sets.length - 1) total += item.restSec
     })
     if (i < plan.items.length - 1) total += Math.max(T.transitionMinSec, item.restSec)
@@ -120,10 +130,10 @@ export function buildPlan(data: AppData, type: DayType, mode: 'full' | 'short', 
       return over >= 0 ? [{ item, testType: 'monthly', load: s.load, rank: over }] : []
     }).sort((a, b) => b.rank - a.rank).slice(0, CONFIG.monthly.maxPerWorkout)
     for (const c of candidates) {
-      const test: WorkoutItem = {
+      const test: WorkoutItem = withSide(data, {
         ...c.item, kind: 'test', testType: c.testType, load: c.load, targets: [], adaptation: false,
         reasons: [reason(({ monthly: 'MONTHLY_DUE', heavier: 'HEAVIER_TEST', lighter: 'LIGHTER_TEST', return: 'RETURN_TEST' } as const)[c.testType])],
-      }
+      })
       // тест — на початку, до накопиченої втоми
       items.splice(items.indexOf(c.item), 1)
       items.unshift(test)

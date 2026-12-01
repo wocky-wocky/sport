@@ -1,6 +1,8 @@
 import type { AppData, Day, Exercise, Load, Metric } from '../domain/types.ts'
 import { daysBetween, fromDay, toDay } from '../domain/dates.ts'
 import { variantOf } from '../domain/load.ts'
+import { fmtSides } from '../domain/sides.ts'
+import type { SideValues } from '../domain/types.ts'
 
 export const fmtDate = (d: Day) => fromDay(d).toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' })
 export const fmtShort = (d: Day) => fromDay(d).toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' })
@@ -11,6 +13,11 @@ export const fmtRelative = (d: Day) => {
 }
 export const fmtClock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
 export const fmtValue = (v: number, m: Metric) => (m === 'seconds' ? `${v} с` : `${v}`)
+type Result = { value: number; metric: Metric; sides?: SideValues }
+/** Результат підходу чи тесту: для односторонньої вправи — обидві сторони. */
+export const fmtResult = (r: Result) => (r.sides ? fmtSides(r.sides) : fmtValue(r.value, r.metric))
+/** Кілька підходів одним рядком; пари сторін розділяються крапкою з комою, щоб не зливатися. */
+export const fmtResults = (list: Result[]) => list.map(fmtResult).join(list.some((r) => r.sides) ? '; ' : ' / ')
 export const minutes = (sec: number) => Math.max(1, Math.round(sec / 60))
 
 /** plural(3, ['підхід','підходи','підходів']) */

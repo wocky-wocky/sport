@@ -1,5 +1,5 @@
 /**
- * Міграції. v2 → v3: нові поля адаптивного стану та стану резинки.
+ * Міграції. v2 → v3: нові поля адаптивного стану та стану резинки; v3 → v4; v4 → v5.
  * Міграція з першої версії (localStorage `sport.v1`). Старі дані не видаляються.
  * Старі максимуми не мають конкретної резинки, тому НЕ стають калібруванням.
  */
@@ -98,8 +98,17 @@ export function migrateV3(raw: Loose): Loose {
   }
 }
 
+export const isV4 = (raw: unknown): raw is Loose => isLoose(raw) && raw.schemaVersion === 4
+
+/**
+ * v4 → v5: односторонні вправи. Нові поля (`sides`, `firstSide`, `sideDone`) необов'язкові, тому
+ * наявні записи не змінюються й лишаються двосторонніми. Версія піднята, щоб старіший код не читав нових.
+ */
+export const migrateV4 = (raw: Loose): Loose => ({ ...raw, schemaVersion: 5 })
+
 /** Привести будь-яку підтримувану версію документа до поточної. */
 export function upgrade(raw: unknown): unknown {
   const v3 = isV2(raw) ? migrateV2(raw) : raw
-  return isV3(v3) ? migrateV3(v3) : v3
+  const v4 = isV3(v3) ? migrateV3(v3) : v3
+  return isV4(v4) ? migrateV4(v4) : v4
 }

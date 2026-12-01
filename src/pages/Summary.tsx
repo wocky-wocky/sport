@@ -4,10 +4,11 @@ import type { AppData, ExerciseId, HistoryEntry } from '../domain/types.ts'
 import { DAY_LABEL, getExercise } from '../domain/catalog.ts'
 import { toDay } from '../domain/dates.ts'
 import { loadKey } from '../domain/load.ts'
+import { isComplete, isUnilateral } from '../domain/sides.ts'
 import { canReassess, reassess } from '../workout/finalize.ts'
 import { nextWorkout } from '../engine/schedule.ts'
 import { update, useData } from '../app/store.ts'
-import { fmtRelative, fmtValue, loadLabel, minutes, plural, testTitle } from '../ui/format.ts'
+import { fmtRelative, fmtResults, fmtValue, loadLabel, minutes, plural, testTitle } from '../ui/format.ts'
 import { useArm } from '../ui/components/common.tsx'
 import { IconCheck } from '../ui/icons.tsx'
 import { FeedbackChips } from './Workout.tsx'
@@ -18,10 +19,10 @@ function change(data: AppData, entry: HistoryEntry, id: ExerciseId): { text: str
   const before = entry.statesBefore[id], after = entry.statesAfter[id]
   if (!after) return { text: 'без змін', changed: false }
   if (after.painHold) return { text: 'на паузі через біль', changed: true }
-  const t = (v: number[]) => v.map((x) => fmtValue(x, ex.metric)).join(' / ')
+  const t = (v: number[]) => v.map((x) => fmtValue(x, ex.metric)).join(' / ') + (isUnilateral(id, after.load) ? ' на кожну руку' : '')
   if (before && loadKey(before.load) !== loadKey(after.load)) return { text: `${loadLabel(data, ex, after.load)}: ${t(after.targets)}`, changed: true }
   const test = after.pendingTest ? `далі — ${testTitle(after.pendingTest.reason, after.pendingTest.load, after.load).toLowerCase()}` : ''
-  if (before && before.targets.join() !== after.targets.join()) return { text: [`${t(before.targets)} → ${t(after.targets)}`, test].filter(Boolean).join(' · '), changed: true }
+  if (before && before.targets.join() !== after.targets.join()) return { text: [`${before.targets.map((x) => fmtValue(x, ex.metric)).join(' / ')} → ${t(after.targets)}`, test].filter(Boolean).join(' · '), changed: true }
   if (test) return { text: test, changed: true }
   if (after.rampFactor != null) return { text: 'ще трохи легше наступного разу', changed: false }
   if (after.successStreak > 0) return { text: 'план виконано · ще один успіх — і ціль зросте', changed: false }
@@ -59,7 +60,7 @@ export default function Summary() {
         <p className="t-cap center">{DAY_LABEL[entry.type]}{entry.mode === 'short' ? ' · скорочене' : ''}</p>
         <div className="card stats">
           <div className="stat"><b>{minutes(entry.durationSec)}</b><span>{plural(minutes(entry.durationSec), ['хвилина', 'хвилини', 'хвилин'])}</span></div>
-          <div className="stat"><b>{entry.sets.length}/{entry.plannedSets}</b><span>підходи</span></div>
+          <div className="stat"><b>{entry.sets.filter(isComplete).length}/{entry.plannedSets}</b><span>підходи</span></div>
         </div>
 
         <h2 className="t-title">Програма далі</h2>
@@ -73,7 +74,7 @@ export default function Summary() {
                 <span className={c.changed ? 'why num' : 'item-sub num'}>{c.text}</span>
                 {open && (
                   <>
-                    <span className="item-sub num">{sets.length ? `Виконано: ${sets.map((s) => fmtValue(s.value, s.metric)).join(' / ')}` : 'не виконано'}</span>
+                    <span className="item-sub num">{sets.length ? `Виконано: ${fmtResults(sets)}` : 'не виконано'}</span>
                     {decisions.filter((d) => d.exerciseId === exId).map((d) => <span key={d.id} className="item-sub">{d.text}{d.detail ? ` (${d.detail})` : ''}</span>)}
                     {editable && <FeedbackChips value={entry.feedback[exId] ?? {}} onChange={(patch) => apply({ ...entry.feedback, [exId]: { ...entry.feedback[exId], ...patch } })} />}
                   </>

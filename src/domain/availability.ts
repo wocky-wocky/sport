@@ -13,12 +13,21 @@ export interface HiddenOption {
 
 export const HIDDEN_OPTIONS: HiddenOption[] = []
 
+/**
+ * Способи з `unapproved` не пропонуються. Увімкнути для перевірки можна лише під час збирання
+ * (`VITE_PREVIEW_UNAPPROVED=1`); у звичайній збірці перемикача немає.
+ */
+export const PREVIEW = { unapproved: import.meta.env?.VITE_PREVIEW_UNAPPROVED === '1' }
+
 const matches = (h: HiddenOption, id: ExerciseId, variantId: string, setupId: string | null) =>
   h.exerciseId === id && (h.variantId === undefined || h.variantId === variantId) &&
   (h.setupId === undefined ? h.variantId !== undefined : h.setupId === setupId)
 
-export const isSetupAllowed = (ex: Exercise, variantId: string, setup: Setup | string) =>
-  !HIDDEN_OPTIONS.some((h) => matches(h, ex.id, variantId, typeof setup === 'string' ? setup : setup.id))
+export function isSetupAllowed(ex: Exercise, variantId: string, setup: Setup | string) {
+  const s = typeof setup === 'string' ? ex.setups.find((x) => x.id === setup) : setup
+  if (s?.unapproved && !PREVIEW.unapproved) return false
+  return !HIDDEN_OPTIONS.some((h) => matches(h, ex.id, variantId, typeof setup === 'string' ? setup : setup.id))
+}
 
 export const allowedSetups = (ex: Exercise, variant: Variant) => ex.setups.filter((s) => isSetupAllowed(ex, variant.id, s))
 

@@ -4,10 +4,11 @@ import type { AppData, HistoryEntry, Measurement, PhotoView } from '../domain/ty
 import { DAY_LABEL, EXERCISES, findExercise, MUSCLE_LABEL, RETIRED_EXERCISES } from '../domain/catalog.ts'
 import { addDays, toDay } from '../domain/dates.ts'
 import { exerciseSeries, loadHistory, muscleLoad, summary } from '../engine/stats.ts'
+import { isComplete, isPerformed, isUnilateral } from '../domain/sides.ts'
 import { reminders, saveMeasurement } from '../app/ops.ts'
 import { repo, update, useData } from '../app/store.ts'
 import { uid } from '../services/uid.ts'
-import { bandName, count, fmtDate, fmtShort, fmtValue, loadLabel, minutes, SETS } from '../ui/format.ts'
+import { bandName, count, fmtDate, fmtResults, fmtShort, fmtValue, loadLabel, minutes, SETS } from '../ui/format.ts'
 import { Header, Row, Section, Seg, shrinkImage, usePhotoUrl } from '../ui/components/common.tsx'
 import Chart from '../ui/components/Chart.tsx'
 import MuscleMap from '../ui/components/MuscleMap.tsx'
@@ -52,7 +53,7 @@ function Overview({ data }: { data: AppData }) {
           {history.slice(0, shown).map((h) => (
             <div key={h.id}>
               <Row onClick={() => setOpen(open === h.id ? null : h.id)} title={`${fmtDate(h.date)} · ${h.type === 'legacy' ? 'попередня версія' : DAY_LABEL[h.type]}`}
-                sub={`${count(h.sets.length, SETS)}${h.durationSec ? ` · ${minutes(h.durationSec)} хв` : ''}${h.status === 'partial' ? ' · частково' : ''}${h.mode === 'short' ? ' · скорочене' : ''}`} />
+                sub={`${count(h.sets.filter(isComplete).length, SETS)}${h.durationSec ? ` · ${minutes(h.durationSec)} хв` : ''}${h.status === 'partial' ? ' · частково' : ''}${h.mode === 'short' ? ' · скорочене' : ''}`} />
               {open === h.id && <Detail data={data} h={h} />}
             </div>
           ))}
@@ -74,7 +75,7 @@ function Detail({ data, h }: { data: AppData; h: HistoryEntry }) {
         return (
           <div key={id}>
             <p className="item-title">{exName(id)}</p>
-            <p className="item-sub num">{sets.length ? sets.map((s) => fmtValue(s.value, s.metric)).join(' / ') : 'пропущено'}</p>
+            <p className="item-sub num">{sets.some(isPerformed) ? fmtResults(sets) : 'пропущено'}</p>
             {sets[0] && <p className="item-sub">{ex && h.type !== 'legacy' ? loadLabel(data, ex, sets[0].load) : bandName(data, sets[0].load.bandId)}{rest.length ? ` · відпочинок ${rest.join(', ')} с` : ''}</p>}
             {data.decisions.filter((d) => d.workoutId === h.id && d.exerciseId === id).map((d) => <p key={d.id} className="why">{d.text}</p>)}
           </div>
@@ -114,7 +115,7 @@ function ByExercise({ data }: { data: AppData }) {
               return (
                 <div key={r.key} className="card chartcard">
                   <p className="item-title">{loadLabel(data, ex, r.load)}</p>
-                  <p className="item-sub num">{record ? `${kind === 'tests' ? 'Максимум' : 'Рекорд'}: ${fmtValue(record.value, ex.metric)}, ${fmtShort(record.date)}` : 'Залікових результатів ще нема'}</p>
+                  <p className="item-sub num">{record ? `${kind === 'tests' ? 'Максимум' : 'Рекорд'}${isUnilateral(ex.id, r.load) ? ' (слабша рука)' : ''}: ${fmtValue(record.value, ex.metric)}, ${fmtShort(record.date)}` : 'Залікових результатів ще нема'}</p>
                   <Chart points={r[kind]} unit={unit} label={title} />
                   <Values points={r[kind]} unit={unit && ` ${unit}`} />
                 </div>

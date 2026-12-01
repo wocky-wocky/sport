@@ -14,6 +14,8 @@ export const CONFIG = {
     minReps: 3,
     minSeconds: 10,
     degradedTechniqueFactor: 0.9,
+    /** Різниця між сторонами понад це значення показується як інформація (припущення, не діагноз). */
+    sideGapNotice: 2,
   },
   progression: {
     repIncrement: 1,
@@ -42,6 +44,8 @@ export const CONFIG = {
     warmupSec: 300,
     shortWarmupSec: 180,
     prepSec: 10,
+    /** Час на зміну сторони в односторонній вправі (припущення). Не відпочинок. */
+    sideSwitchSec: 12,
     setupSec: 30,
     transitionMinSec: 45,
     shortMaxSec: 20 * 60,

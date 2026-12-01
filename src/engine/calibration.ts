@@ -5,6 +5,7 @@ import { getExercise } from '../domain/catalog.ts'
 import { isHarder, isLoadAvailable, loadKey, stepLoad } from '../domain/load.ts'
 import { isLoadAllowed } from '../domain/availability.ts'
 import { addDays } from '../domain/dates.ts'
+import { isComplete, isUnilateral } from '../domain/sides.ts'
 import { reason } from './reasons.ts'
 
 const C = CONFIG.calibration
@@ -71,7 +72,7 @@ export function recentWorkSuccess(data: AppData, id: CalibrationRecord['exercise
     for (const [index, item] of h.items.entries()) {
       if (item.exerciseId !== id || item.kind !== 'work' || item.adjust < 1 || loadKey(item.load) !== key) continue
       if (h.feedback[id]?.pain || h.feedback[id]?.technique === 'degraded') continue
-      const sets = h.sets.filter((s) => s.itemIndex === index)
+      const sets = h.sets.filter((s) => s.itemIndex === index && isComplete(s))
       if (sets.length >= item.targets.length) seen.push(sets.every((s) => s.value >= (s.target ?? 0)))
     }
   }
@@ -163,7 +164,9 @@ export function applyCalibration(data: AppData, record: CalibrationRecord): AppD
   }
 
   const changesLoad = !!prev && loadKey(prev.load) !== loadKey(record.load)
-  const goingUp = changesLoad && (record.testType === 'heavier' || isHarder(ex, prev.load, record.load, data.bands))
+  // перехід між двостороннім і одностороннім виконанням — нове калібрування, а не крок угору чи вниз
+  const changesSides = !!prev && isUnilateral(ex.id, prev.load) !== isUnilateral(ex.id, record.load)
+  const goingUp = changesLoad && !changesSides && (record.testType === 'heavier' || isHarder(ex, prev.load, record.load, data.bands))
 
   // Невдалий або непридатний тест важчого: програма лишається, повтор — не раніше ніж за кілька тижнів.
   if (prev && goingUp && (!suitable || calc.fit === 'too-hard')) {
@@ -193,14 +196,14 @@ export function applyCalibration(data: AppData, record: CalibrationRecord): AppD
 
   let code: ReasonCode = 'CALIBRATED'
   if (goingUp) code = 'HEAVIER_ACCEPTED'
-  else if (changesLoad && prev.pendingTest?.reason === 'lighter') code = 'LIGHTER_ACCEPTED'
+  else if (changesLoad && !changesSides && prev.pendingTest?.reason === 'lighter') code = 'LIGHTER_ACCEPTED'
   say(code, `ціль ${fmt(targets)}`)
   if (!suitable) say('CALIBRATION_PROVISIONAL')
 
   let pendingTest: ExerciseState['pendingTest'] = null
   if (calc.fit === 'too-easy') {
     // щойно спустилися з важчого — не пропонуємо одразу повертатися
-    const cameDown = changesLoad && !goingUp
+    const cameDown = changesLoad && !goingUp && !changesSides
     const next = suitable && !cameDown ? stepLoad(ex, record.load, data.bands, 'heavier') : null
     if (next) pendingTest = { load: next, reason: 'heavier' }
     say(next ? 'CALIBRATION_TOO_EASY' : suitable && !cameDown ? 'NO_HEAVIER_AVAILABLE' : 'TARGET_AT_TOP')
@@ -233,6 +236,6 @@ export function applyCalibration(data: AppData, record: CalibrationRecord): AppD
     rampFactor: returning ? CONFIG.pain.returnFactor : null,
     provisional: !suitable,
     // пауза перед важчим зберігається, доки перехід угору не відбувся
-    heavierBlockedUntil: goingUp ? null : prev?.heavierBlockedUntil ?? null,
+    heavierBlockedUntil: goingUp || changesSides ? null : prev?.heavierBlockedUntil ?? null,
   })
 }

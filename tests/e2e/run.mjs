@@ -5,6 +5,11 @@
  *   npx vite preview --outDir /tmp/sport-dist --port 3221 --strictPort
  *   PW=<тека пакета playwright-core> EXE=<chrome-headless-shell> DIST=/tmp/sport-dist OUT=/tmp/sport-e2e node tests/e2e/run.mjs
  *
+ * Сценарій ux4 (незатверджені способи) потребує ще збірки з прапорцем і її адреси в PREVIEW_BASE:
+ *   VITE_PREVIEW_UNAPPROVED=1 npm run build -- --outDir /tmp/sport-dist-preview --emptyOutDir
+ *   npx vite preview --outDir /tmp/sport-dist-preview --port 3222 --strictPort
+ *   PREVIEW_BASE=http://localhost:3222 …
+ *
  * Playwright не є залежністю проєкту, тому шляхи передаються змінними.
  */
 import fs from 'node:fs'
@@ -12,7 +17,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { makeProfiles } from './profiles.ts'
 
-const { PW, EXE, DIST, OUT = '/tmp/sport-e2e', BASE = 'http://localhost:3221', ONLY } = process.env
+const { PW, EXE, DIST, OUT = '/tmp/sport-e2e', BASE = 'http://localhost:3221', PREVIEW_BASE, ONLY } = process.env
 if (!PW || !EXE || !DIST) { console.error('Потрібні змінні PW, EXE і DIST (див. коментар у run.mjs)'); process.exit(2) }
 const repo = path.resolve(import.meta.dirname, '../..')
 const { chromium } = await import(path.join(PW, 'index.mjs'))
@@ -96,17 +101,40 @@ expect.ux31 = {
   'без помилок сторінки': (r) => r.errors.length === 0,
 }
 
+expect.ux4 = {
+  'підготовка: перша рука, інструкція з клавіатурою замість заглушки': (r) => { const p = r.flow.prep; return p.first === 1 && p.guide === 1 && p.steps === 5 && p.placeholder === 0 && p.focusable },
+  'перша сторона: план заповнено, підписано руку': (r) => /Ліва рука 1 з 2/.test(r.flow.first.side) && Number(r.flow.first.value) > 0 && r.flow.first.guide === 1,
+  'подвійний тап: лише перехід, другу сторону не зараховано': (r) => r.flow.swap.screen === 1 && r.flow.swap.sets.startsWith('0/') && r.flow.swap.countdown === 1,
+  'друга сторона стартує сама': (r) => r.flow.second.auto && /Права рука 2 з 2/.test(r.flow.second.side),
+  'повний відпочинок після обох сторін': (r) => r.flow.rest.sets.startsWith('1/') && /^(2:0[01]|1:5\d)$/.test(r.flow.rest.timer) && r.flow.rest.perHand >= 1,
+  'друга сторона не більше за слабшу першу': (r) => r.capped.prefill === r.capped.target - 1 && r.capped.hint === 1,
+  'пропуск сторони, перезавантаження між сторонами, перехід далі': (r) => r.skip.label === 1 && r.skip.restored === 1 && r.skip.transition === 1,
+  'двостороння вправа без елементів сторін': (r) => r.skip.bilateral.sidebar === 0 && r.skip.bilateral.skipSide === 0,
+  'підсумок: незарахований підхід не рахується, сторони збережені': (r) => /2\/\d+/.test(r.summary.stats) && r.summary.both >= 1 && r.summary.missing >= 1 && r.summary.sides.length === 3 && r.summary.sides[2].left === null && r.summary.reason >= 1,
+  'історія, сторінка вправи, прогрес показують сторони': (r) => r.history.detail >= 1 && r.detail.perHand >= 1 && r.detail.tests >= 1 && r.detail.technique >= 1 && r.progress.cards >= 1,
+  'калібрування: техніка способу, обидва поля порожні й обов’язкові': (r) => { const c = r.calibration; return c.technique === 1 && c.empty[0] === '' && c.empty[1] === '' && c.empty[2] && c.oneOnly[0] && c.oneOnly[1] === 'Введи обидві руки' },
+  'калібрування: чернетка, слабша рука, різниця як інформація': (r) => { const c = r.calibration; return c.draft.join() === '14,9' && c.result.weaker === 1 && c.result.gap === 1 && c.result.perHand === 1 },
+  'калібрування: збережено обидві сторони, старе лишається окремим': (r) => { const s = r.calibration.saved; return s.value === 9 && s.sides.left === 14 && s.sides.right === 9 && s.setup === 'under-one-foot-single-arm' && s.old === 2 },
+  'тест: порожньо, без пропуску сторони, чекає підтвердження': (r) => r.test.empty === '' && r.test.skipSide === 0 && r.test.waits.join() === '1,1',
+  'біль між сторонами: пауза, тест не зараховано, сторона збережена': (r) => { const p = r.test.pain; return p.hold && p.calibrations === 1 && p.sets.length === 1 && p.sets[0].left === 15 && p.sets[0].right === null },
+  '320/390/430/1440: кнопки на екрані, активний підхід вміщається': (r) => r.layout.length === 16 && r.layout.every((x) => !x.bad),
+  'звичайна збірка: одноручний прихований, історія лишається': (r) => r.gate.startButton >= 0 && r.gate.chip === 0 && r.gate.other === 1 && r.gate.hidden === 1 && r.gate.history >= 1,
+  'звичайна збірка: інструкція замість заглушки на підготовці й підході': (r) => { const g = r.gate.guide; return g.preparation === 1 && g.active === 1 && g.placeholder === 0 && g.steps === 3 && g.sides === 0 && g.small.height >= 100 },
+  'без помилок сторінки': (r) => r.errors.length === 0,
+}
+
 const profiles = await makeProfiles()
 const browser = await chromium.launch({ executablePath: EXE })
 let failed = 0, total = 0
 for (const name of Object.keys(expect).filter((n) => !ONLY || ONLY.split(',').includes(n))) {
+  if (name === 'ux4' && !PREVIEW_BASE) { console.log('\n## ux4\nFAIL  потрібна збірка попереднього перегляду: задай PREVIEW_BASE'); total++; failed++; continue }
   const source = fs.readFileSync(path.join(import.meta.dirname, `${name}.js`), 'utf8').replaceAll('__OUT__', OUT).replaceAll('__REPO__', repo).replaceAll('http://localhost:3221', BASE)
   const scenario = (0, eval)(source.slice(source.indexOf('async (page')))
   const context = await browser.newContext({ acceptDownloads: true, locale: 'uk-UA' })
   const page = await context.newPage()
   console.log(`\n## ${name}`)
   try {
-    const result = await scenario(page, { base: BASE, out: OUT, profiles, clock })
+    const result = await scenario(page, { base: BASE, previewBase: PREVIEW_BASE, out: OUT, profiles, clock })
     for (const [label, ok] of Object.entries(expect[name])) {
       let pass = false
       try { pass = !!ok(result) } catch { /* відсутнє поле — провал */ }

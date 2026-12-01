@@ -6,6 +6,29 @@ const underFeet: Setup[] = [
   { id: 'under-feet', name: 'Під обома стопами' },
   { id: 'under-one-foot', name: 'Під однією стопою' },
 ]
+/** Одноручний жим (кандидат F.3.1): техніку фахівець не перевіряв, тому спосіб не затверджено. */
+const singleArmPress: Setup = {
+  id: 'under-one-foot-single-arm', name: 'Під однією стопою, одна рука', unilateral: true, unapproved: true,
+  guide: {
+    cue: 'Тисни вгору, без нахилу вбік і прогину.',
+    technique: [
+      'Постав середину стопи на петлю з боку робочої руки: ліва стопа — ліва рука.',
+      'Візьми інший кінець петлі біля плеча: долоня вперед, лікоть близько до тіла, зап’ястя пряме.',
+      'Напруж прес і сідниці, стій рівно.',
+      'Витисни руку вгору, не нахиляючись убік.',
+      'Повільно опусти до плеча. Спершу всі повторення однією рукою, потім другою.',
+    ],
+    safety: [
+      'Після кожної зміни сторони перевір, що стрічка повністю під серединою стопи.',
+      'Не проводь натягнуту стрічку близько до обличчя.',
+      'Біль у плечі, нахил убік чи прогин у попереку — зупинись або зменш навантаження.',
+    ],
+  },
+  sideHint: {
+    left: 'Стрічка під лівою стопою, кінець — у лівій руці.',
+    right: 'Стрічка під правою стопою, кінець — у правій руці.',
+  },
+}
 const { compound, isolation, hold } = CONFIG.rest
 
 export const EXERCISES: Exercise[] = [
@@ -57,7 +80,7 @@ export const EXERCISES: Exercise[] = [
     safety: ['Резинка повинна бути повністю під серединою стопи.', 'Біль у плечі або прогин у попереку — зменш навантаження.'],
     primary: ['deltoids'], secondary: ['triceps', 'traps', 'abs'], equipment: 'Замкнена резинка',
     sets: 3, range: [8, 12], restSec: compound, secPerRep: 4, priority: 3,
-    variants: bandOnly, defaultVariant: 'band', setups: underFeet, mediaId: 'band-press',
+    variants: bandOnly, defaultVariant: 'band', setups: [...underFeet, singleArmPress], mediaId: 'band-press',
   },
   {
     id: 'band-pullapart', name: 'Розведення резинки', day: 'upper', loadType: 'band', metric: 'reps', complexity: 'isolation',

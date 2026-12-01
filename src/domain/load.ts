@@ -1,5 +1,6 @@
 import type { Band, Exercise, Load } from './types.ts'
 import { allowedSetups, allowedVariants, isLoadAllowed, isVariantAllowed } from './availability.ts'
+import { isUnilateral } from './sides.ts'
 
 /** Порівнювати результати можна лише в межах одного ключа (варіант + резинка + спосіб). */
 export const loadKey = (l: Load) => `${l.variantId}|${l.bandId ?? 'bw'}|${l.setupId}`
@@ -44,8 +45,12 @@ export function stepLoad(ex: Exercise, load: Load, bands: Band[], dir: 'heavier'
   return null
 }
 
-/** Чи `to` складніше за `from`: важчий варіант або (в тому ж варіанті) важча резинка. */
+/**
+ * Чи `to` складніше за `from`: важчий варіант або (в тому ж варіанті) важча резинка.
+ * Двостороннє й одностороннє виконання незіставні — жодне з них не «складніше».
+ */
 export function isHarder(ex: Exercise, from: Load, to: Load, bands: Band[]) {
+  if (isUnilateral(ex.id, from) !== isUnilateral(ex.id, to)) return false
   const v = (l: Load) => ex.variants.findIndex((x) => x.id === l.variantId)
   if (v(from) !== v(to)) return v(to) > v(from)
   const b = (l: Load) => bands.findIndex((x) => x.id === l.bandId)
