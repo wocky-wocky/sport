@@ -334,4 +334,6 @@ export interface AppData {
   photos: PhotoMeta[]
   legacy: LegacyData | null
   lastBackupAt: string | null
+  /** Стандартні резинки, які вже додавались: видалені людиною не повертаються. */
+  seededBands?: string[]
 }

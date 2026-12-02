@@ -7,6 +7,7 @@ import { PREVIOUS, type Backend } from './backend.ts'
 import { emptyData, SCHEMA_VERSION } from './schema.ts'
 import { validateData } from './validate.ts'
 import { photoIds } from './backup.ts'
+import { seedBands } from '../domain/defaultBands.ts'
 import { isV1, isV2, isV3, isV4, migrateV1, upgrade, V1_KEY } from './migrate.ts'
 
 export const MIRROR_KEY = 'sport.v2.active'
@@ -55,7 +56,7 @@ export class Repo {
           await this.backend.stash(`before-upgrade-v${(raw as { schemaVersion: number }).schemaVersion}`, raw)
           const base = (raw as { revision?: number }).revision ?? 0
           // дзеркало старої версії накладаємо до запису, щоб не загубити активне тренування
-          const data = { ...this.withMirror(upgraded.data), revision: base + 1 }
+          const data = { ...seedBands(this.withMirror(upgraded.data)), revision: base + 1 }
           if (!(await this.backend.write(data, base))) return this.load()
           this.stored = data.revision
           this.data = data
@@ -72,6 +73,7 @@ export class Repo {
       this.stored = checked.data.revision
       this.data = this.withMirror(checked.data)
       this.emit()
+      this.update(seedBands)
       return { status: 'ok', data: this.data, migrated: false }
     }
     const old = this.mirror.getItem(V1_KEY)
@@ -83,7 +85,8 @@ export class Repo {
         return { status: 'ok', data: this.data, migrated: true }
       }
     }
-    this.data = this.withMirror(emptyData())
+    // новий профіль: резинки доступні одразу, запис — разом із першою зміною
+    this.data = seedBands(this.withMirror(emptyData()))
     this.stored = 0
     this.emit()
     return { status: 'ok', data: this.data, migrated: false }
@@ -175,7 +178,8 @@ export class Repo {
    * Повна заміна (імпорт, міграція, відновлення, скидання). Нові дані й копія попередніх записуються
    * разом. Якщо метод кинув помилку — не змінилось нічого, і незаписані зміни лишаються в черзі.
    */
-  async replace(data: AppData) {
+  async replace(source: AppData) {
+    const data = seedBands(source)
     await this.flush()
     // незаписані старі зміни не повинні згодом перекрити імпорт
     const unsaved = this.pending

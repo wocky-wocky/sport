@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { preload3D } from './viewer3d/Exercise3D.tsx'
-import { warmMediaCache } from './media/adapter.ts'
+import { plannedVideoUrls, warmMediaCache } from './media/adapter.ts'
+import { MEDIA_CONFIG } from './media/config.ts'
 import { applyUpdate, setNotice, useData, useNotice, type Notice } from './app/store.ts'
 import { interruptIfRunning } from './app/workoutController.ts'
 import Home from './pages/Home.tsx'
@@ -38,7 +39,16 @@ export default function App() {
   const { pathname } = useLocation()
   const data = useData()
   const notice = useNotice()
-  useEffect(() => { preload3D(); void warmMediaCache(import.meta.env.BASE_URL) }, [])
+  useEffect(() => { if (MEDIA_CONFIG.legacy3d) preload3D() }, [])
+  // кешуємо лише ролики навантажень, які людина реально використовує, по одному й у простої
+  const used = [...Object.values(data.exercises).flatMap((s) => (s ? [{ id: s.exerciseId, load: s.load }] : [])), ...(data.active?.plan.items ?? []).map((i) => ({ id: i.exerciseId, load: i.load }))]
+  const videos = plannedVideoUrls(used, import.meta.env.BASE_URL)
+  const videosKey = videos.join('|')
+  useEffect(() => {
+    if (!videos.length) return
+    const id = setTimeout(() => void warmMediaCache(videos), 2500)
+    return () => clearTimeout(id)
+  }, [videosKey]) // eslint-disable-line react-hooks/exhaustive-deps
   // пішли з екрана тренування (чи перезапустили застосунок деінде) — тренування «перерване»
   // адресу читаємо напряму: стан маршрутизатора оновлюється пізніше за дані
   useEffect(() => { if (!location.hash.startsWith('#/workout')) interruptIfRunning() }, [pathname, data.active?.id])

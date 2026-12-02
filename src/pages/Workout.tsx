@@ -176,7 +176,7 @@ function Preparation({ data, w, now }: { data: AppData; w: ActiveWorkout; now: n
     }>
       <p className="t-label">{title ?? `Вправа ${w.itemIndex + 1} з ${w.plan.items.length}`}</p>
       <h1 className="ex-title">{ex.name}</h1>
-      <div className="stage"><ExerciseMedia ex={ex} load={item.load} compact guide /></div>
+      <div className="stage"><ExerciseMedia ex={ex} load={item.load} compact guide side={side ?? undefined} /></div>
       <div className={`equip ${change ? 'changed' : ''}`}>
         {change && <p className="t-label">{item.load.bandId ? 'Приготуй' : 'Без резинки'}</p>}
         <LoadTag data={data} ex={ex} load={item.load} big />
@@ -220,7 +220,7 @@ function ActiveSet({ data, w, now }: { data: AppData; w: ActiveWorkout; now: num
         <span className="setno num">{item.kind === 'test' ? 'Тест' : `Підхід ${w.setIndex + 1}/${setsIn(item)}`}</span>
       </div>
       {side && <p className="sidebar-now" role="status"><b>{SIDE[side].hand}</b><span>{secondSide ? '2' : '1'} з 2</span></p>}
-      <div className="stage"><ExerciseMedia ex={ex} load={item.load} compact guide /></div>
+      <div className="stage"><ExerciseMedia ex={ex} load={item.load} compact guide side={side ?? undefined} /></div>
       <LoadTag data={data} ex={ex} load={item.load} />
       {timed ? (
         <div className="bigtime" role="timer">

@@ -14,7 +14,7 @@ import { playCue, unlockAudio } from '../services/audio.ts'
 import { useWakeLock } from '../services/wakeLock.ts'
 import { uid } from '../services/uid.ts'
 import ExerciseMedia from '../media/ExerciseMedia.tsx'
-import { bandName, fmtResult, fmtShort, loadLabel } from '../ui/format.ts'
+import { bandName, bandSpecs, fmtResult, fmtShort, loadLabel } from '../ui/format.ts'
 import { Header, Row, Section, Seg, Stepper, Swatch, Toggle, useArm } from '../ui/components/common.tsx'
 import { IconCheck, IconClose, IconTarget } from '../ui/icons.tsx'
 
@@ -36,7 +36,7 @@ export function CalibrationList() {
       {!saved && <p className="t-cap">Кожна вправа зберігається окремо. Решту можна зробити іншого дня.</p>}
       {next && <Link to={`/calibrate/${next.id}`} className="btn lime full xl" style={{ marginTop: 'var(--s3)' }}>Далі: {next.name}</Link>}
       {done > 0 && <Link to="/" className="btn text full">Закінчити на сьогодні</Link>}
-      {!data.bands.length && <Link to="/bands/new" className="btn ghost full" style={{ marginTop: 'var(--s3)' }}>Додати резинку</Link>}
+      {!data.bands.some(isUsableBand) && <Link to="/bands" className="btn ghost full" style={{ marginTop: 'var(--s3)' }}>Налаштування обладнання</Link>}
       {(['upper', 'lower'] as const).map((day) => (
         <Section key={day} title={DAY_LABEL[day]}>
           <div className="card flush list">
@@ -46,7 +46,7 @@ export function CalibrationList() {
               const broken = s && (s.needsRecalibration || !isLoadAllowed(ex, s.load) || !isLoadAvailable(ex, s.load, data.bands))
               const need = !s && !suggestLoad(ex, data.bands)
               return (
-                <Row key={ex.id} to={need ? '/bands/new' : `/calibrate/${ex.id}`}
+                <Row key={ex.id} to={need ? '/bands' : `/calibrate/${ex.id}`}
                   icon={<span className={`tile ${s && !broken ? 'done' : ''}`}>{s && !broken ? <IconCheck size={22} /> : <IconTarget size={22} />}</span>}
                   title={ex.name}
                   sub={need ? 'потрібна резинка' : s?.painHold ? 'на паузі через біль' : s?.painReturn ? 'повернення після болю' : broken ? 'змінилося обладнання — повтори' : c ? `${fmtResult(c)} · ${fmtShort(c.date)}${s?.provisional ? ' · попереднє' : ''}` : 'ще ні'} />
@@ -65,8 +65,8 @@ export default function CalibrationRoute() {
   return ex ? <Wizard key={ex.id} ex={ex} /> : <Navigate to="/calibrate" replace />
 }
 
-type Step = 'technique' | 'warmup' | 'load' | 'perform' | 'result'
-const STEPS: Step[] = ['technique', 'warmup', 'load', 'perform', 'result']
+type Step = 'technique' | 'load' | 'perform' | 'result'
+const STEPS: Step[] = ['technique', 'load', 'perform', 'result']
 
 function Wizard({ ex }: { ex: Exercise }) {
   const data = useData()
@@ -118,7 +118,7 @@ function Wizard({ ex }: { ex: Exercise }) {
       <div className="page">
         <Header title={ex.name} back="/calibrate" />
         <p className="callout">Для цієї вправи потрібна доступна резинка.</p>
-        <Link to="/bands/new" className="btn lime full">Додати резинку</Link>
+        <Link to="/bands" className="btn lime full">Налаштування обладнання</Link>
       </div>
     )
   }
@@ -174,15 +174,8 @@ function Wizard({ ex }: { ex: Exercise }) {
         <ExerciseMedia ex={ex} load={load} />
         <ol className="steps">{guide.technique.map((t) => <li key={t}>{t}</li>)}</ol>
         {guide.safety.map((t) => <p key={t} className="callout">{t}</p>)}
+        <p className="t-cap">Перед тестом можна коротко розігріти м’язи й суглоби легким рухом, не втомлюючись. Розминка необов’язкова. Не калібруйся з болем.</p>
       </>
-    ),
-    warmup: (
-      <ul className="steps">
-        <li>3–5 хвилин легкого руху: крокування, кола суглобами.</li>
-        <li>Один легкий підхід цієї вправи на 5–8 повторень{ex.metric === 'seconds' ? ' (або 10 с планки з колін)' : ''}.</li>
-        <li>Відпочинь 1–2 хвилини перед тестом.</li>
-        <li>Не калібруйся з болем або дуже втомленим.</li>
-      </ul>
     ),
     load: (
       <>
@@ -197,7 +190,7 @@ function Wizard({ ex }: { ex: Exercise }) {
               <div className="card flush list">
                 {bands.map((b) => (
                   <button key={b.id} className={`item ${b.id === load.bandId ? 'selected' : ''}`} aria-pressed={b.id === load.bandId} onClick={() => setLoad({ ...load, bandId: b.id })}>
-                    <Swatch color={b.color} size={28} /><span className="grow"><span className="item-title">{b.name}</span></span>{b.id === load.bandId && <IconCheck />}
+                    <Swatch color={b.color} size={28} /><span className="grow"><span className="item-title">{b.name}</span>{bandSpecs(b) && <span className="item-sub num">{bandSpecs(b)}</span>}</span>{b.id === load.bandId && <IconCheck />}
                   </button>
                 ))}
               </div>
@@ -225,7 +218,7 @@ function Wizard({ ex }: { ex: Exercise }) {
         {!control && (
           <fieldset><legend className="t-label">Тип тесту</legend>
             <Seg label="Тип тесту" value={testType} onChange={setTestType} options={[['submax', 'Із запасом'], ['max', 'Максимум']]} />
-            <p className="t-cap">{testType === 'submax' ? 'Рекомендовано на старті: зупинись, коли відчуваєш, що лишилось 2–3 повторення чи кілька секунд.' : 'Стільки, скільки вийде з правильною технікою. Без примусових повторень і болю.'}</p>
+            <p className="t-cap">{testType === 'submax' ? 'Рекомендовано на старті: зупинись, коли відчуваєш, що лишилось 2–3 повторення чи кілька секунд.' : 'Максимум якісних повторень: зупинись, коли техніка починає псуватись. Не продовжуй через біль.'}</p>
           </fieldset>
         )}
       </>
@@ -244,7 +237,7 @@ function Wizard({ ex }: { ex: Exercise }) {
             ))}
           </>
         ) : ex.metric === 'seconds' ? <HoldTimer value={value} onChange={setValue} settings={data.settings} /> : (
-          <><p className="target">Виконай і введи кількість правильних повторень</p><Stepper value={value} onChange={setValue} unit="повторень" /></>
+          <><p className="target">{kind === 'submax' ? 'Зупинись із запасом 2–3 повторення й введи кількість правильних повторень' : 'Виконай максимум якісних повторень із правильною технікою (без болю) і введи їх кількість'}</p><Stepper value={value} onChange={setValue} unit="повторень" /></>
         )}
         <p className="refs num">{reference ? `Довідка — минулого разу в тесті: ${fmtResult(reference)} (${fmtShort(reference.date)})` : 'З цим навантаженням тесту ще не було'}</p>
         <fieldset><legend className="t-label">Умови</legend>
@@ -278,7 +271,7 @@ function Wizard({ ex }: { ex: Exercise }) {
     ),
   }[step]
 
-  const title = { technique: 'Техніка', warmup: 'Розминка', load: 'Навантаження', perform: 'Тест', result: 'Результат' }[step]
+  const title = { technique: 'Техніка', load: 'Навантаження', perform: 'Тест', result: 'Результат' }[step]
   return (
     <div className="session" onPointerDown={unlockAudio}>
       <div className="session-top">
@@ -332,7 +325,7 @@ function HoldTimer({ value, onChange, settings }: { value: number | null; onChan
       <button className="btn outline full xl" onClick={() => { unlockAudio(); setHidden(false); setMeasured(null); onChange(null); beeped.current = -99; setNow(Date.now()); setStartAt(Date.now() + 5000) }}>{measured != null ? 'Заново' : 'Запустити секундомір'}</button>
       {measured != null && <p className="target num">Секундомір: <b>{measured} с</b></p>}
       {hidden && <p className="callout">Під час утримання застосунок був у фоні — показ секундоміра може бути завищений.</p>}
-      <p className="target">Введи, скільки секунд тримав правильну позу</p>
+      <p className="target">Тримай якомога довше, поки поза правильна. Введи, скільки секунд тримав</p>
       <Stepper value={value} onChange={onChange} unit="секунд" />
     </>
   )
@@ -345,6 +338,7 @@ function loadDraft(id: string): Draft | null {
   try {
     const d = JSON.parse(localStorage.getItem(draftKey(id)) ?? 'null') as Draft | null
     const num = (v: unknown) => v === null || Number.isFinite(v)
+    if (d && (d.step as string) === 'warmup') d.step = 'load'
     return d && d.day === toDay() && STEPS.includes(d.step) && num(d.value) && (!d.sides || (num(d.sides.left) && num(d.sides.right))) ? d : null
   } catch { return null }
 }

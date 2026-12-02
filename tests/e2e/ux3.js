@@ -33,7 +33,7 @@ async (page, env) => {
   await load('history')
   await go('exercise/band-row', 800)
   const before = await targets()
-  await go('calibrate/band-row'); await tap('Далі'); await tap('Далі')
+  await go('calibrate/band-row'); await tap('Далі')
   const purpose = await page.getByRole('radiogroup', { name: 'Мета тесту' }).count()
   await full('control-load')
   await tap('Далі'); await page.getByRole('textbox', { name: /Значення/ }).fill('19'); await tap('Показати результат')

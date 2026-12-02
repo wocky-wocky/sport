@@ -5,7 +5,17 @@
  */
 import type { ExerciseId } from '../domain/types.ts'
 
-export interface MediaSpec {
+/** Файли однієї демонстрації. Шляхи — відносно кореня застосунку (`media/…`). Формати: MP4 (H.264) і WebP. */
+export interface MediaAsset {
+  /** MP4 по колу, без звуку. */
+  video?: string
+  /** WebP: перший кадр ролика або сама статична демонстрація. */
+  poster?: string
+  /** Додатковий статичний ракурс (WebP). */
+  altPoster?: string
+}
+
+export interface MediaSpec extends MediaAsset {
   /** Ідентифікатор специфікації в конвеєрі анімацій. */
   sourceId: string
   exerciseId: ExerciseId
@@ -15,11 +25,13 @@ export interface MediaSpec {
   /** loop — MP4 по колу; static — нерухома демонстрація (планка). */
   kind: 'loop' | 'static'
   approved: boolean
-  video?: string
-  /** Перший кадр ролика або сама статична демонстрація. */
-  poster?: string
-  /** Додатковий статичний ракурс. */
-  altPoster?: string
+  /**
+   * Окремі файли для лівої й правої руки. Обов'язкові для одностороннього способу (і лише для нього):
+   * один спільний ролик там не підходить, бо показав би одну руку на обидві сторони.
+   */
+  sides?: { left: MediaAsset; right: MediaAsset }
+  /** Ширина / висота кадру (0.8 — вертикальний 4:5, 1.25 — горизонтальний 5:4). Резервує місце, щоб сторінка не стрибала. */
+  aspect?: number
   note?: string
 }
 

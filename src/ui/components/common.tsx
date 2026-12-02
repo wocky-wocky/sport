@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 're
 import { useNavigate } from 'react-router-dom'
 import type { AppData, Exercise, Load } from '../../domain/types.ts'
 import { variantOf } from '../../domain/load.ts'
-import { bandOf, loadLabel } from '../format.ts'
+import { bandOf, bandRange, loadLabel } from '../format.ts'
 import { repo } from '../../app/store.ts'
 import { IconBack, IconMinus, IconNext, IconPlus } from '../icons.tsx'
 import { Link } from 'react-router-dom'
@@ -103,7 +103,7 @@ export function LoadTag({ data, ex, load, big }: { data: AppData; ex: Exercise; 
   return (
     <div className={`loadtag ${big ? 'big' : ''}`}>
       <Swatch color={usesBand ? band?.color ?? '#777777' : null} size={big ? 36 : 18} />
-      <span>{loadLabel(data, ex, load)}</span>
+      <span>{loadLabel(data, ex, load)}{usesBand && bandRange(band) && <small>Заявлений опір {bandRange(band)}</small>}</span>
     </div>
   )
 }

@@ -82,3 +82,11 @@ test('недоступна резинка вимагає калібруванн�
   const plan = buildPlan(d, 'upper', 'full', '2026-03-03')
   assert.deepEqual(plan.excluded.find((x) => x.exerciseId === 'band-row'), { exerciseId: 'band-row', code: 'BAND_UNAVAILABLE' })
 })
+
+test('тест із запасом і фактичний максимум розрізняються: різні цілі та порівнюваність', async () => {
+  const { isComparableMax } = await import('../src/engine/calibration.ts')
+  assert.ok(workingTargets(pushup, 14, 'submax').targets[0] > workingTargets(pushup, 14, 'max').targets[0]) // запас у результаті компенсується вищим коефіцієнтом
+  const cond = { fullRom: true, controlledTempo: true, rested: true }
+  assert.equal(isComparableMax({ technique: 'good', conditions: cond, testType: 'max' }), true)
+  assert.equal(isComparableMax({ technique: 'good', conditions: cond, testType: 'submax' }), false)
+})

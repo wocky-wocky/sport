@@ -92,7 +92,7 @@ async (page, env) => {
 
   // ── калібрування: двосторонній → одноручний ──
   await load('bilateral'); await go('calibrate/band-press')
-  await tap('Далі'); await tap('Далі')
+  await tap('Далі')
   await tap('Під однією стопою, одна рука')
   const cal = { technique: await text('Техніка для цього способу') }
   await full('calibration-load')
@@ -160,7 +160,7 @@ async (page, env) => {
   origin = base
   await go(''); await load('unilateral'); await go('')
   const gate = { startButton: await btn(START).count() }
-  await go('calibrate/band-press'); await tap('Далі'); await tap('Далі')
+  await go('calibrate/band-press'); await tap('Далі')
   gate.chip = await btn('Під однією стопою, одна рука').count()
   gate.other = await btn('Під обома стопами').count()
   await go('exercise/band-press', 800)

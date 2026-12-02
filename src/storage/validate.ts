@@ -79,7 +79,7 @@ const appData = obj({
   active: nullable(active),
   measurements: arr(obj({ id, date: day, weightKg: nullable(count), waistCm: nullable(count), chestCm: nullable(count), armCm: nullable(count), hipsCm: nullable(count), custom: arr(obj({ name: str, value: num, unit: str })) })),
   photos: arr(obj({ id, date: day, view: oneOf('front', 'side', 'back') })),
-  lastBackupAt: nullable(str),
+  lastBackupAt: nullable(str), seededBands: optional(arr(id)),
 })
 
 /**

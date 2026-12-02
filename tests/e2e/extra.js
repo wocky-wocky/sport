@@ -28,7 +28,7 @@ async (page) => {
   await btn('Закрити').click()
   // 2. калібрування планки секундоміром
   await page.goto(base + '/#/calibrate/plank')
-  await tap('Далі'); await tap('Далі'); await tap('Далі')
+  await tap('Далі'); await tap('Далі')
   await btn('Запустити секундомір').click()
   await page.waitForTimeout(9200)
   await btn('Стоп').click()

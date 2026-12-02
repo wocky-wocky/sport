@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { MEDIA_CACHE_NAME, MEDIA_VIDEO_RE } from './src/media/cachePolicy.ts'
 
 // GitHub Pages віддає сайт з /sport/, локально — з кореня
 const base = process.env.GITHUB_ACTIONS ? '/sport/' : '/'
@@ -19,9 +20,9 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         // ролики — окремий кеш із підтримкою часткових запитів (потрібно для відео в iOS Safari)
         runtimeCaching: [{
-          urlPattern: ({ url }) => url.pathname.includes('/media/') && url.pathname.endsWith('.mp4'),
+          urlPattern: MEDIA_VIDEO_RE,
           handler: 'CacheFirst',
-          options: { cacheName: 'sport-media', rangeRequests: true, cacheableResponse: { statuses: [200] } },
+          options: { cacheName: MEDIA_CACHE_NAME, rangeRequests: true, cacheableResponse: { statuses: [200] } },
         }],
       },
       manifest: {

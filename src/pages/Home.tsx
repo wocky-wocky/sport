@@ -11,6 +11,7 @@ import { reminders } from '../app/ops.ts'
 import { discardWorkout, dispatch, startWorkout } from '../app/workoutController.ts'
 import { useData } from '../app/store.ts'
 import { unlockAudio } from '../services/audio.ts'
+import { isUsableBand } from '../domain/load.ts'
 import { bandOf, count, EXS, fmtRelative, minutes, SETS, testTitle, WORKOUTS } from '../ui/format.ts'
 import { Row, Swatch } from '../ui/components/common.tsx'
 import { IconAlert, IconCheck, IconDownload, IconPlay, IconTarget } from '../ui/icons.tsx'
@@ -40,6 +41,7 @@ export default function Home() {
   const start = (mode: 'full' | 'short') => { if (startWorkout(next.type, mode)) nav('/workout') }
   const bandIds = [...new Set(plan.items.flatMap((i) => (i.load.bandId ? [i.load.bandId] : [])))]
   const bodyweightToo = plan.items.some((i) => !i.load.bandId)
+  const noBands = !data.bands.some(isUsableBand)
 
   let hero
   if (active) {
@@ -66,12 +68,12 @@ export default function Home() {
         <p className="hero-meta">
           {onlyPain ? 'Усі вправи цієї групи призупинені через біль. Поверни вправу, лише коли будеш готовий.'
             : `Відкалібровано ${calibrated} з ${EXERCISES.length}. Можна по кілька вправ — решту іншого дня.`}
-          {!onlyPain && !data.bands.length && ' Спершу додай свої резинки; вправи з власною вагою доступні й без них.'}
+          {!onlyPain && noBands && ' Немає доступної резинки; вправи з власною вагою доступні й без неї.'}
         </p>
         {onlyPain ? <button className="btn lime full xl" onClick={() => nav(`/exercise/${plan.excluded[0].exerciseId}`)}>Переглянути</button>
-          : !data.bands.length
+          : noBands
             ? <>
-                <button className="btn lime full xl" onClick={() => nav('/bands/new')}>Додати резинку</button>
+                <button className="btn lime full xl" onClick={() => nav('/bands')}>Налаштування обладнання</button>
                 <button className="btn text full" style={{ marginTop: 'var(--s2)' }} onClick={() => nav('/calibrate')}>Калібрувати без резинок</button>
               </>
             : <button className="btn lime full xl" onClick={() => nav(calibrated ? `/calibrate/${first}` : '/calibrate')}><IconTarget />{calibrated && first ? `Далі: ${getExercise(first).name}` : 'Почати калібрування'}</button>}

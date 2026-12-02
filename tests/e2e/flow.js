@@ -37,7 +37,7 @@ async (page) => {
     await page.goto(base + '/#/calibrate/' + id)
     await btn('Далі').waitFor()
     if (shots) { await page.waitForTimeout(2500); await shot('03-calibration-technique') }
-    await tap('Далі'); await tap('Далі')
+    await tap('Далі')
     if (shots) await shot('04-calibration-load')
     await tap('Далі')
     const input = page.getByRole('textbox', { name: /Значення/ })

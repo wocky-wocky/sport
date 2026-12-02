@@ -331,9 +331,10 @@ test('помилка запису під час імпорту чи віднов
 test('пошкоджена копія не застосовується', async () => {
   const b = new MemoryBackend(), repo = new Repo(b, new Keys()); await repo.load()
   b.stashed.set('before-replace', { schemaVersion: 4, bands: 'oops' })
+  const before = repo.data
   const copy = (await repo.previousCopy())!
   assert.equal(copy.ok, false)
-  assert.equal(repo.data.bands.length, 0)
+  assert.equal(repo.data, before)
 })
 
 test('пошкоджений base64 і помилка запису фото відхиляються без наслідків', async () => {

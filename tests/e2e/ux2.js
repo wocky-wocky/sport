@@ -83,7 +83,7 @@ async (page, env) => {
 
   // ── калібрування: чернетка, порожній результат, прогрес ──
   await load('calibrated'); await go('calibrate/band-curl')
-  await tap('Далі'); await tap('Далі'); await tap('Далі')
+  await tap('Далі'); await tap('Далі')
   const calEmpty = await input().inputValue()
   await shot('calibration-test-empty')
   await input().fill('14'); await input().blur(); await page.waitForTimeout(200)
@@ -92,7 +92,7 @@ async (page, env) => {
   await tap('Показати результат'); await shot('calibration-result'); await tap('Зберегти'); await page.waitForTimeout(300)
   results.calibration = { calEmpty, restored, progress: await page.getByText('10/10 вправ').count(), finishLater: await page.getByRole('link', { name: 'Закінчити на сьогодні' }).count() }
   await shot('calibration-list')
-  await load('lower'); await go('calibrate/plank'); await tap('Далі'); await tap('Далі'); await tap('Далі'); await shot('calibration-plank')
+  await load('lower'); await go('calibrate/plank'); await tap('Далі'); await tap('Далі'); await shot('calibration-plank')
 
   // ── резинки ──
   await load('history'); await go('bands/t2')

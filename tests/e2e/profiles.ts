@@ -5,6 +5,7 @@ import { MemoryBackend } from '../../src/storage/backend.ts'
 import { buildBackup, parseBackup } from '../../src/storage/backup.ts'
 import { addDays, toDay, weekday } from '../../src/domain/dates.ts'
 import { PREVIEW } from '../../src/domain/availability.ts'
+import { DEFAULT_BANDS } from '../../src/domain/defaultBands.ts'
 import { applyCalibration } from '../../src/engine/calibration.ts'
 import { band, calibrate, record, session } from '../fixtures.ts'
 
@@ -16,7 +17,8 @@ export async function makeProfiles(): Promise<Record<string, string>> {
     band('t2', { name: 'ТЕСТ червона', color: '#e5383b', widthMm: 22 }),
     band('t3', { name: 'ТЕСТ чорна', color: '#111111', widthMm: 32 }),
   ]
-  const base = (): AppData => ({ ...emptyData(new Date(`${ago(40)}T10:00:00`)), bands })
+  // старі сценарії перевіряють власний набір резинок: стандартні тут «уже видалені»
+  const base = (): AppData => ({ ...emptyData(new Date(`${ago(40)}T10:00:00`)), bands, seededBands: DEFAULT_BANDS.map((b) => b.id) })
   const L = (bandId: string, setupId: string, variantId = 'band'): Load => ({ variantId, bandId, setupId })
   const bw = (variantId: string): Load => ({ variantId, bandId: null, setupId: 'none' })
   const PLAN = [

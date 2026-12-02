@@ -4,6 +4,7 @@ import type { Band } from '../domain/types.ts'
 import { bandInUse, moveBand, physicalChanged, removeBand, saveBand } from '../app/ops.ts'
 import { repo, update, useData } from '../app/store.ts'
 import { uid } from '../services/uid.ts'
+import { bandSpecs } from '../ui/format.ts'
 import { Header, Seg, shrinkImage, Swatch, Toggle, usePhotoUrl } from '../ui/components/common.tsx'
 import { IconDown, IconNext, IconPlus, IconUp } from '../ui/icons.tsx'
 
@@ -14,7 +15,7 @@ export function Bands() {
   return (
     <div className="page">
       <Header title="Мої резинки" back="/settings" />
-      <p className="t-cap">Порядок = складність: зверху найлегша. Колір виробника не визначає силу, тому впорядкуй сам.</p>
+      <p className="t-cap">Порядок = складність: зверху найлегша. Колір виробника не визначає силу, тому впорядкуй сам. Опір — заявлений діапазон: він залежить від розтягу, це не стала вага.</p>
       {list.length > 0 && (
         <div className="card flush list">
           {list.map((b, i) => (
@@ -22,7 +23,8 @@ export function Bands() {
               <Link to={`/bands/${b.id}`} className="row grow plain">
                 <Swatch color={b.color} size={30} />
                 <span className="grow"><span className="item-title">{b.name}</span>
-                  <span className="item-sub">рівень {i + 1} з {list.length}{b.status === 'unavailable' ? ' · недоступна' : ''}{b.condition === 'damaged' ? ' · пошкоджена' : b.condition === 'worn' ? ' · зношена' : ''}{b.resistance && (b.resistance.min != null || b.resistance.max != null) ? ` · ${b.resistance.min ?? '?'}–${b.resistance.max ?? '?'} ${b.resistance.unit === 'kg' ? 'кг' : 'lb'}` : ''}</span></span>
+                  {bandSpecs(b) && <span className="item-sub num">{bandSpecs(b)}</span>}
+                  <span className="item-sub">рівень {i + 1} з {list.length}{b.status === 'unavailable' ? ' · недоступна' : ''}{b.condition === 'damaged' ? ' · пошкоджена' : b.condition === 'worn' ? ' · зношена' : ''}</span></span>
                 <IconNext size={18} />
               </Link>
               <button className="icon-btn" disabled={i === 0} aria-label={`${b.name}: легша`} onClick={() => update((d) => moveBand(d, b.id, -1))}><IconUp size={20} /></button>

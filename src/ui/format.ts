@@ -1,4 +1,4 @@
-import type { AppData, Day, Exercise, Load, Metric } from '../domain/types.ts'
+import type { AppData, Day, Exercise, Load, Metric, Band } from '../domain/types.ts'
 import { daysBetween, fromDay, toDay } from '../domain/dates.ts'
 import { variantOf } from '../domain/load.ts'
 import { fmtSides } from '../domain/sides.ts'
@@ -39,6 +39,14 @@ export function testTitle(kind: 'monthly' | 'heavier' | 'lighter' | 'return', lo
 }
 
 export const bandOf = (data: AppData, id: string | null) => data.bands.find((b) => b.id === id)
+/** Заявлений діапазон опору — довідка, а не стала вага; порожній рядок, якщо невідомий. */
+export function bandRange(band: Band | undefined) {
+  const r = band?.resistance
+  if (!r || (r.min == null && r.max == null)) return ''
+  const unit = r.unit === 'kg' ? 'кг' : 'lb'
+  return r.min == null ? `до\u00a0${r.max}\u00a0${unit}` : r.max == null ? `від\u00a0${r.min}\u00a0${unit}` : `${r.min}–${r.max}\u00a0${unit}`
+}
+export const bandSpecs = (band: Band | undefined) => [bandRange(band), band?.widthMm != null ? `${band.widthMm}\u00a0мм` : ''].filter(Boolean).join(' · ')
 export const bandName = (data: AppData, id: string | null) =>
   id == null ? 'Власна вага' : bandOf(data, id)?.name ?? (id.startsWith('legacy-') ? `Стара: ${id.slice(7)}` : 'Видалена резинка')
 
