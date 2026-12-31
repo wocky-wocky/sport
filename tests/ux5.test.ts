@@ -22,7 +22,7 @@ const sidedSpec = (over: Partial<MediaSpec> = {}) => spec({
 
 test('F.3.2-прев\'ю не підключені: шляхів на прев\'ю немає', () => {
   for (const m of MEDIA) {
-    assert.equal(m.approved, m.exerciseId !== 'band-press', m.sourceId)
+    assert.equal(m.approved, m.sourceId !== 'press', m.sourceId)
     for (const f of [m.video, m.poster, m.altPoster, ...Object.values(m.sides ?? {}).flatMap((a) => [a.video, a.poster, a.altPoster])]) assert.ok(!f || !/f3\d|f32|preview|30fps/i.test(f), String(f))
   }
   // без способу кріплення ролик мають лише вправи з власною вагою
@@ -82,7 +82,7 @@ test('кешування: ролики лише потрібних навант�
   assert.deepEqual(videoUrls('plank', load('standard', 'none'), '/', m), [], 'WebP кешується precache-ом, не цим')
   const used = [{ id: 'band-press' as ExerciseId, load: PRESS }, { id: 'band-press' as ExerciseId, load: PRESS }, { id: 'band-press' as ExerciseId, load: SINGLE }]
   assert.deepEqual(plannedVideoUrls(used, '/', m), ['media/t-v1.mp4', 'media/p-left.mp4', 'media/p-right.mp4'].map((p) => `/${p}`))
-  assert.deepEqual(plannedVideoUrls(used, '/', MEDIA), [], 'поки нічого не затверджено — нічого не качаємо')
+  assert.deepEqual(plannedVideoUrls([{ id: 'band-press', load: PRESS }], '/', MEDIA), [], 'двосторонній жим без ролика — нічого не качаємо')
 })
 
 const fakeCaches = (pre: string[] = [], failing: string[] = []) => {

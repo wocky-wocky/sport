@@ -55,3 +55,9 @@ test('стара збережена ціль 15 у плані обрізаєть
   const item = buildPlan(d, 'upper', 'full', '2026-12-31').items[0]
   assert.ok(item.targets.length && item.targets.every((t) => t === 12))
 })
+
+test('жим однією рукою починається з легшої резинки, ніж двома', () => {
+  const press = getExercise('band-press')
+  assert.equal(startBandFor(press, bands())!.id, 'pb-22-black')
+  assert.equal(startBandFor(press, bands(), 'under-one-foot-single-arm')!.id, 'pb-13-red')
+})

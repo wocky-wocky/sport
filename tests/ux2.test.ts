@@ -281,14 +281,14 @@ test('резинки: пошкоджена не пропонується; вид
   assert.equal(saveBand(d, band('b9')).bands.length, 4)
 })
 
-test('media: перелік F.2.9 відповідає каталогу; затверджено все, крім жиму', () => {
+test('media: перелік F.2.9 відповідає каталогу; затверджено все, крім двостороннього жиму без файлів', () => {
   assert.equal(MEDIA.length, 11) // 10 вправ; жим має дві специфікації (двосторонній без файлів і одноручний)
   assert.deepEqual(new Set(MEDIA.map((m) => m.exerciseId)), new Set(EXERCISES.map((e) => e.id)))
   for (const m of MEDIA) {
     const ex = getExercise(m.exerciseId)
     assert.ok(ex.variants.some((v) => v.id === m.variantId), m.sourceId)
     for (const s of m.setupIds) assert.ok(s === 'none' || ex.setups.some((x) => x.id === s), `${m.sourceId} ${s}`)
-    assert.equal(m.approved, m.exerciseId !== 'band-press', m.sourceId)
+    assert.equal(m.approved, m.sourceId !== 'press', m.sourceId)
   }
   for (const key of Object.keys(MODEL_3D)) {
     const [id, v, s] = key.split('|')

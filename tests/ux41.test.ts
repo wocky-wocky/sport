@@ -233,6 +233,6 @@ test('підписи: діапазон і ширина, невідоме не в
   assert.equal(bandRange(band('x', { resistance: { min: null, max: 20, unit: 'lb', conditions: '' } })).replace(/\s/g, ' '), 'до 20 lb')
 })
 
-test('одноручний жим лишається прихованим', () => {
-  assert.equal(isSetupAllowed(getExercise('band-press'), 'band', 'under-one-foot-single-arm'), false)
+test('одноручний жим доступний', () => {
+  assert.equal(isSetupAllowed(getExercise('band-press'), 'band', 'under-one-foot-single-arm'), true)
 })

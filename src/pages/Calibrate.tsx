@@ -1,7 +1,7 @@
 /** Список калібрування та покроковий майстер однієї вправи. Кожна вправа зберігається окремо. */
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
-import type { CalibrationRecord, Exercise, ExerciseId, Load, Side, SideValues, TestType } from '../domain/types.ts'
+import type { Band, CalibrationRecord, Exercise, ExerciseId, Load, Side, SideValues, TestType } from '../domain/types.ts'
 import { guideFor, isUnilateral, setupOf, SIDE, sidesValue } from '../domain/sides.ts'
 import { DAY_LABEL, exercisesFor, findExercise, EXERCISES } from '../domain/catalog.ts'
 import { isHarder, isLoadAvailable, isUsableBand, loadKey, harderAfter, startBandFor, stepLoad, testCap, suggestLoad, variantOf } from '../domain/load.ts'
@@ -45,7 +45,7 @@ export function CalibrationList() {
               const s = data.exercises[ex.id]
               const c = s && data.calibrations.find((x) => x.id === s.calibrationId)
               const broken = s && (s.needsRecalibration || !isLoadAllowed(ex, s.load) || !isLoadAvailable(ex, s.load, data.bands))
-              const plan = suggestLoad(ex, data.bands)
+              const plan = startLoad(ex, data.bands)
               const need = !s && !plan
               // введене, але не збережене: видно в списку, дотик повертає до того самого кроку
               const draft = loadDraft(ex.id)
@@ -85,8 +85,7 @@ function Wizard({ ex }: { ex: Exercise }) {
     const kept = draftSaved?.load
     if (kept && usable(kept)) return kept
     if (state && usable(state.load)) return state.load
-    const demo = withDemoMedia(ex, suggestLoad(ex, data.bands), startBandFor(ex, data.bands)?.id ?? null)
-    return demo && usable(demo) ? demo : suggestLoad(ex, data.bands)
+    return startLoad(ex, data.bands)
   })
   /** Повторний тест того самого навантаження: контрольний (прогрес зберігається) чи перерахунок цілей. */
   const [purpose, setPurpose] = useState<'control' | 'recalibrate'>(draftSaved?.purpose ?? 'control')
@@ -99,7 +98,7 @@ function Wizard({ ex }: { ex: Exercise }) {
   const [pain, setPain] = useState(false)
   const [notes, setNotes] = useState(draftSaved?.notes ?? '')
   useEffect(() => {
-    if (step !== 'technique') saveDraft(ex.id, { v: 2, day: toDay(), step, load, testType, purpose, value, sides, rom, tempo, rested, notes })
+    if (step !== 'technique') saveDraft(ex.id, { v: 3, day: toDay(), step, load, testType, purpose, value, sides, rom, tempo, rested, notes })
   }, [ex.id, step, load, testType, purpose, value, sides, rom, tempo, rested, notes])
   const top = useRef<HTMLDivElement>(null)
   const arm = useArm(step)
@@ -155,7 +154,10 @@ function Wizard({ ex }: { ex: Exercise }) {
   const verdicts = after.decisions.slice(data.decisions.length).filter((d) => !['CALIBRATED', 'CALIBRATION_TOO_EASY', 'CALIBRATION_TOO_HARD'].includes(d.code))
   const reference = [...data.calibrations].reverse().find((c) => c.exerciseId === ex.id && loadKey(c.load) === loadKey(load) && !exclusionOf(data, c))
   const other = preview.fit === 'too-hard' ? stepLoad(ex, load, data.bands, 'lighter') : harderAfter(ex, load, data.bands, result ?? 0)
-  const start = startBandFor(ex, data.bands)
+  const start = startBandFor(ex, data.bands, load.setupId)
+  const recommended = ex.setups.find((s) => s.id === load.setupId)?.startBand ?? ex.startBand
+  /** Рекомендовану резинку міняємо разом зі способом; вибрану вручну не чіпаємо. */
+  const pickSetup = (setupId: string) => setLoad({ ...load, setupId, bandId: load.bandId === start?.id ? startBandFor(ex, data.bands, setupId)?.id ?? load.bandId : load.bandId })
   const bands = data.bands.filter(isUsableBand)
   const variants = allowedVariants(ex)
   const setups = allowedSetups(ex, variant)
@@ -200,14 +202,14 @@ function Wizard({ ex }: { ex: Exercise }) {
               <div className="card flush list">
                 {bands.map((b) => (
                   <button key={b.id} className={`item ${b.id === load.bandId ? 'selected' : ''}`} aria-pressed={b.id === load.bandId} onClick={() => setLoad({ ...load, bandId: b.id })}>
-                    <Swatch color={b.color} size={28} /><span className="grow"><span className="item-title">{b.name}</span>{bandSpecs(b) && <span className="item-sub num">{bandSpecs(b)}</span>}{b.id === start?.id && b.id === ex.startBand && <span className="item-sub start-band">радимо почати з неї</span>}</span>{b.id === load.bandId && <IconCheck />}
+                    <Swatch color={b.color} size={28} /><span className="grow"><span className="item-title">{b.name}</span>{bandSpecs(b) && <span className="item-sub num">{bandSpecs(b)}</span>}{b.id === start?.id && b.id === recommended && <span className="item-sub start-band">радимо почати з неї</span>}</span>{b.id === load.bandId && <IconCheck />}
                   </button>
                 ))}
               </div>
             </fieldset>
             {setups.length > 1 && (
               <fieldset><legend className="t-label">Як закріпити</legend>
-                <div className="chips">{setups.map((s) => <button key={s.id} className={`chip-btn ${s.id === load.setupId ? 'on' : ''}`} onClick={() => setLoad({ ...load, setupId: s.id })}>{s.name}</button>)}</div>
+                <div className="chips">{setups.map((s) => <button key={s.id} className={`chip-btn ${s.id === load.setupId ? 'on' : ''}`} onClick={() => pickSetup(s.id)}>{s.name}</button>)}</div>
               </fieldset>
             )}
             {/* спосіб із власною технікою відрізняється від показаної на першому кроці */}
@@ -351,8 +353,16 @@ function HoldTimer({ value, onChange, settings }: { value: number | null; onChan
   )
 }
 
+/** З чого почати вправу: спосіб, для якого є відео, і рекомендована для нього резинка. */
+function startLoad(ex: Exercise, bands: Band[]): Load | null {
+  const base = suggestLoad(ex, bands)
+  const demo = withDemoMedia(ex, base, startBandFor(ex, bands)?.id ?? null)
+  if (!demo || !isLoadAllowed(ex, demo) || !isLoadAvailable(ex, demo, bands)) return base
+  return demo.bandId ? { ...demo, bandId: startBandFor(ex, bands, demo.setupId)?.id ?? demo.bandId } : demo
+}
+
 const NO_SIDES: SideValues = { left: null, right: null }
-interface Draft { v?: 2; day: string; step: Step; load: Load | null; testType: 'max' | 'submax'; purpose?: 'control' | 'recalibrate'; value: number | null; sides?: SideValues; rom: boolean; tempo: boolean; rested: boolean; notes: string }
+interface Draft { v?: 3; day: string; step: Step; load: Load | null; testType: 'max' | 'submax'; purpose?: 'control' | 'recalibrate'; value: number | null; sides?: SideValues; rom: boolean; tempo: boolean; rested: boolean; notes: string }
 const draftKey = (id: string) => `sport.calibration-draft.${id}`
 function loadDraft(id: string): Draft | null {
   try {
@@ -361,7 +371,7 @@ function loadDraft(id: string): Draft | null {
     if (d && (d.step as string) === 'warmup') d.step = 'load'
     return d && d.day === toDay() && STEPS.includes(d.step) && num(d.value) && (!d.sides || (num(d.sides.left) && num(d.sides.right)))
       // порожня чернетка до зміни стартових резинок тримала б стару, залегку
-      && (d.v === 2 || draftValue(d) != null) ? d : null
+      && (d.v === 3 || draftValue(d) != null) ? d : null
   } catch { return null }
 }
 /** Введений у чернетці результат (для двох рук — слабша, коли є обидві); null — ще нічого не введено. */

@@ -80,7 +80,9 @@ function run(d: AppData, date = D, mode: 'full' | 'short' = 'full') {
 }
 
 // ── гейт: спосіб не затверджений ──
-test('гейт: без перегляду одноручний спосіб не пропонується ніде', () => {
+test('гейт: незатверджений спосіб не пропонується ніде', (t) => {
+  const setup = press.setups.find((s) => s.id === SETUP)!
+  setup.unapproved = true; t.after(() => { delete setup.unapproved })
   const d = ready()
   PREVIEW.unapproved = false
   assert.deepEqual(allowedSetups(press, press.variants[0]).map((s) => s.id), ['under-feet', 'under-one-foot'])
@@ -98,17 +100,19 @@ test('гейт: без перегляду одноручний спосіб не
 test('гейт: навіть у перегляді типовим лишається двосторонній спосіб', () => {
   assert.equal(suggestLoad(press, withBands().bands)!.setupId, 'under-feet')
 })
-test('каталог: односторонніх способів один, незатверджений, лише для вправи на повторення, із власною технікою', () => {
+test('каталог: односторонніх способів один, затверджений, лише для вправи на повторення, із власною технікою', () => {
   const list = EXERCISES.flatMap((e) => e.setups.filter((s) => s.unilateral).map((s) => ({ e, s })))
   assert.deepEqual(list.map((x) => `${x.e.id}/${x.s.id}`), [`band-press/${SETUP}`])
-  assert.ok(list.every((x) => x.s.unapproved && x.e.metric === 'reps' && x.s.guide && x.s.sideHint))
+  assert.ok(list.every((x) => !x.s.unapproved && x.e.metric === 'reps' && x.s.guide && x.s.sideHint))
   assert.notDeepEqual(guideFor(press, UNI()).technique, press.technique)
   assert.deepEqual(guideFor(press, BI()).technique, press.technique)
 })
-test('медіа: незатверджені ролики не підключені, для одноручного — не 3D двостороннього', () => {
-  assert.ok(MEDIA.filter((m) => m.exerciseId === 'band-press').every((m) => !m.approved))
-  // у звичайній збірці кандидатні ролики не показуються, зокрема й для одноручного жиму
-  assert.deepEqual(resolveMedia('band-press', UNI()), { kind: 'placeholder' })
+test('медіа: одноручний має ролик для кожної руки, двосторонній — ні', () => {
+  assert.deepEqual(MEDIA.filter((m) => m.exerciseId === 'band-press' && m.approved).map((m) => m.sourceId), ['press_single'])
+  for (const side of ['left', 'right'] as const) {
+    const m = resolveMedia('band-press', UNI(), '/', undefined, { side })
+    assert.ok(m.kind === 'video' && m.src.includes(`press_single-${side}`))
+  }
 })
 
 // ── незіставність із двостороннім ──

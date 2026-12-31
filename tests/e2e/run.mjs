@@ -102,8 +102,8 @@ expect.ux31 = {
 }
 
 expect.ux4 = {
-  'підготовка: перша рука, інструкція з клавіатурою замість заглушки': (r) => { const p = r.flow.prep; return p.first === 1 && p.guide === 1 && p.steps === 5 && p.placeholder === 0 && p.focusable },
-  'перша сторона: план заповнено, підписано руку': (r) => /Ліва рука 1 з 2/.test(r.flow.first.side) && Number(r.flow.first.value) > 0 && r.flow.first.guide === 1,
+  'підготовка: перша рука, ролик саме лівої руки': (r) => { const p = r.flow.prep; return p.first === 1 && /press_single-left/.test(p.video) && p.placeholder === 0 },
+  'перша сторона: план заповнено, підписано руку': (r) => /Ліва рука 1 з 2/.test(r.flow.first.side) && Number(r.flow.first.value) > 0 && /press_single-left/.test(r.flow.first.video),
   'подвійний тап: лише перехід, другу сторону не зараховано': (r) => r.flow.swap.screen === 1 && r.flow.swap.sets.startsWith('0/') && r.flow.swap.countdown === 1,
   'друга сторона стартує сама': (r) => r.flow.second.auto && /Права рука 2 з 2/.test(r.flow.second.side),
   'повний відпочинок після обох сторін': (r) => r.flow.rest.sets.startsWith('1/') && /^(2:0[01]|1:5\d)$/.test(r.flow.rest.timer) && r.flow.rest.perHand >= 1,
@@ -118,8 +118,8 @@ expect.ux4 = {
   'тест: порожньо, без пропуску сторони, чекає підтвердження': (r) => r.test.empty === '' && r.test.skipSide === 0 && r.test.waits.join() === '1,1',
   'біль між сторонами: пауза, тест не зараховано, сторона збережена': (r) => { const p = r.test.pain; return p.hold && p.calibrations === 1 && p.sets.length === 1 && p.sets[0].left === 15 && p.sets[0].right === null },
   '320/390/430/1440: кнопки на екрані, активний підхід вміщається': (r) => r.layout.length === 16 && r.layout.every((x) => !x.bad),
-  'звичайна збірка: одноручний прихований, історія лишається': (r) => r.gate.startButton >= 0 && r.gate.chip === 0 && r.gate.other === 1 && r.gate.hidden === 1 && r.gate.history >= 1,
-  'звичайна збірка: інструкція замість заглушки на підготовці й підході': (r) => { const g = r.gate.guide; return g.preparation === 1 && g.active === 1 && g.placeholder === 0 && g.steps === 4 && g.sides === 0 && g.small.height >= 100 },
+  'звичайна збірка: одноручний доступний, історія лишається': (r) => r.gate.startButton >= 0 && r.gate.chip === 1 && r.gate.other === 1 && r.gate.hidden === 0 && r.gate.history >= 1,
+  'звичайна збірка: інструкція замість заглушки на підготовці й підході': (r) => { const g = r.gate.guide; return g.preparation === 1 && g.focusable && g.active === 1 && g.placeholder === 0 && g.steps === 4 && g.sides === 0 && g.small.height >= 100 },
   'без помилок сторінки': (r) => r.errors.length === 0,
 }
 
@@ -143,6 +143,7 @@ expect.ux8 = {
   '«Зберегти й вийти» справді зберігає; переживає перезавантаження': (r) => /\n25 · /.test(r.saved) && r.saved === r.reloaded,
   'максимум і ціль підписані у списку вправ': (r) => /тест 25/.test(r.list) && /ціль \d+/.test(r.list),
   'резинку названо в списку й на першому екрані; стара порожня чернетка її не підміняє': (r) => /Зелена/.test(r.bandInList) && /Візьми цю резинку/i.test(r.take) && /Зелена/.test(r.take),
+  'жим: відео для обох рук і червона; двома руками — чорна': (r) => /Червона/.test(r.press.take) && r.press.video === 1 && r.press.sides === 2 && /Чорна/.test(r.press.two),
   'закрито без збереження: список нагадує про введене число': (r) => /введено 18, але не збережено/.test(r.draft),
   'без помилок сторінки': (r) => r.errors.length === 0,
 }

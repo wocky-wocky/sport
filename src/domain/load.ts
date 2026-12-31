@@ -20,8 +20,9 @@ export function isLoadAvailable(ex: Exercise, load: Load, bands: Band[]) {
 const usable = (bands: Band[]) => bands.filter(isUsableBand)
 
 /** Резинка для старту: рекомендована для вправи; якщо її немає — найближча легша, інакше найлегша доступна. */
-export function startBandFor(ex: Exercise, bands: Band[]): Band | undefined {
-  for (let i = bands.findIndex((b) => b.id === ex.startBand); i >= 0; i--) if (isUsableBand(bands[i])) return bands[i]
+export function startBandFor(ex: Exercise, bands: Band[], setupId?: string): Band | undefined {
+  const start = ex.setups.find((s) => s.id === setupId)?.startBand ?? ex.startBand
+  for (let i = bands.findIndex((b) => b.id === start); i >= 0; i--) if (isUsableBand(bands[i])) return bands[i]
   return usable(bands)[0]
 }
 

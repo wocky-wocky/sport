@@ -23,11 +23,11 @@ const TABLE: [string, ExerciseId, string, string][] = [
 ]
 const files = () => MEDIA.flatMap((m) => [m, ...Object.values(m.sides ?? {})].flatMap((a) => [a.video, a.poster, a.altPoster])).filter((f): f is string => !!f)
 
-test('у production увімкнено всі ролики, крім жиму', () => {
-  assert.deepEqual(MEDIA.filter((m) => !m.approved).map((m) => m.sourceId), ['press', 'press_single'])
+test('у production увімкнено всі ролики, зокрема одноручний жим', () => {
+  assert.deepEqual(MEDIA.filter((m) => !m.approved).map((m) => m.sourceId), ['press'])
   assert.equal(MEDIA_CONFIG.candidates, false)
-  for (const [src, ex, v, s] of TABLE) assert.equal(findSpec(ex, load(v, s))?.sourceId, src === 'press_single' ? undefined : src, `${ex}/${s}`)
-  assert.equal(allVideoUrls('/').length, 8)
+  for (const [src, ex, v, s] of TABLE) assert.equal(findSpec(ex, load(v, s))?.sourceId, src, `${ex}/${s}`)
+  assert.equal(allVideoUrls('/').length, 10)
 })
 
 test('відповідність exerciseId / variantId / setupId таблиці й каталогу', () => {

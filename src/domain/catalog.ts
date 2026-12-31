@@ -6,9 +6,9 @@ const underFeet: Setup[] = [
   { id: 'under-feet', name: 'Під обома стопами' },
   { id: 'under-one-foot', name: 'Під однією стопою' },
 ]
-/** Одноручний жим (кандидат F.3.1): техніку фахівець не перевіряв, тому спосіб не затверджено. */
+/** Одноручний жим: увімкнено на прохання користувача (є ролики). Техніку фахівець не перевіряв. Весь опір петлі — на одну руку, тому стартова резинка легша. */
 const singleArmPress: Setup = {
-  id: 'under-one-foot-single-arm', name: 'Під однією стопою, одна рука', unilateral: true, unapproved: true,
+  id: 'under-one-foot-single-arm', name: 'Під однією стопою, одна рука', unilateral: true, startBand: 'pb-13-red',
   guide: {
     cue: 'Тисни вгору, без нахилу вбік і прогину.',
     technique: [

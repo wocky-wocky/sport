@@ -1,4 +1,4 @@
-// UX.4: одноручний жим. Основні кроки — у збірці з VITE_PREVIEW_UNAPPROVED=1; гейт — у звичайній збірці.
+// UX.4: одноручний жим. Основні кроки — у збірці з VITE_PREVIEW_UNAPPROVED=1; доступність — у звичайній збірці.
 async (page, env) => {
   const { base, previewBase, out, profiles } = env
   const dir = `${out}/screens`
@@ -39,11 +39,10 @@ async (page, env) => {
   await shot('home')
   await tap(START); await tap('Розминку завершено')
   await btn('Готовий').waitFor()
-  const prep = { first: await text('Спершу ліву руку.'), guide: await guide().count(), steps: await guide().locator('ol li').count(), placeholder: await page.locator('.placeholder-media').count() }
-  await guide().focus(); prep.focusable = await guide().evaluate((e) => e === document.activeElement)
+  const prep = { first: await text('Спершу ліву руку.'), video: await page.locator('.media video').evaluate((v) => v.src), placeholder: await page.locator('.placeholder-media').count() }
   await shot('preparation')
   await tap('Готовий'); await btn(NEXT).waitFor()
-  const first = { side: (await page.locator('.sidebar-now').innerText()).replace(/\n/g, ' '), value: await input().inputValue(), guide: await guide().count() }
+  const first = { side: (await page.locator('.sidebar-now').innerText()).replace(/\n/g, ' '), value: await input().inputValue(), video: await page.locator('.media video').evaluate((v) => v.src) }
   await shot('active-first-side')
   await page.waitForTimeout(520); await btn(NEXT).dblclick(); await page.waitForTimeout(300)
   const swap = { screen: await text('Зміна сторони'), sets: await setsDone(), countdown: await btn(/Готовий · \d+/).count() }
@@ -156,7 +155,7 @@ async (page, env) => {
   results.layout = layout
   await page.setViewportSize({ width: 390, height: 844 })
 
-  // ── звичайна збірка: спосіб прихований, інструкція замість заглушки ──
+  // ── звичайна збірка: одноручний доступний, двосторонній — з інструкцією замість заглушки ──
   origin = base
   await go(''); await load('unilateral'); await go('')
   const gate = { startButton: await btn(START).count() }
@@ -177,6 +176,7 @@ async (page, env) => {
   }
   await page.waitForTimeout(700)
   gate.guide = { preparation: await guide().count(), placeholder: await page.locator('.placeholder-media').count(), steps: await guide().locator('ol li').count() }
+  await guide().focus(); gate.guide.focusable = await guide().evaluate((e) => e === document.activeElement)
   await shot('guide-preparation')
   await tap('Готовий'); await btn(DONE).waitFor(); await page.waitForTimeout(700)
   gate.guide.active = await guide().count()
