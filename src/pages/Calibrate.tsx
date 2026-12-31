@@ -16,7 +16,7 @@ import { useWakeLock } from '../services/wakeLock.ts'
 import { uid } from '../services/uid.ts'
 import ExerciseMedia from '../media/ExerciseMedia.tsx'
 import { bandName, bandSpecs, fmtResult, fmtShort, loadLabel } from '../ui/format.ts'
-import { Header, Row, Section, Seg, Stepper, Swatch, Toggle, useArm } from '../ui/components/common.tsx'
+import { Header, LoadTag, Row, Section, Seg, Stepper, Swatch, Toggle, useArm } from '../ui/components/common.tsx'
 import { IconCheck, IconClose, IconTarget } from '../ui/icons.tsx'
 
 export function CalibrationList() {
@@ -45,7 +45,8 @@ export function CalibrationList() {
               const s = data.exercises[ex.id]
               const c = s && data.calibrations.find((x) => x.id === s.calibrationId)
               const broken = s && (s.needsRecalibration || !isLoadAllowed(ex, s.load) || !isLoadAvailable(ex, s.load, data.bands))
-              const need = !s && !suggestLoad(ex, data.bands)
+              const plan = suggestLoad(ex, data.bands)
+              const need = !s && !plan
               // введене, але не збережене: видно в списку, дотик повертає до того самого кроку
               const draft = loadDraft(ex.id)
               const unsaved = !need && !s?.painHold && !s?.painReturn && draft ? draftValue(draft) : null
@@ -53,7 +54,7 @@ export function CalibrationList() {
                 <Row key={ex.id} to={need ? '/bands' : `/calibrate/${ex.id}`}
                   icon={<span className={`tile ${s && !broken ? 'done' : ''}`}>{s && !broken ? <IconCheck size={22} /> : <IconTarget size={22} />}</span>}
                   title={ex.name}
-                  sub={need ? 'потрібна резинка' : unsaved != null ? `введено ${unsaved}, але не збережено — натисни, щоб завершити` : s?.painHold ? 'на паузі через біль' : s?.painReturn ? 'повернення після болю' : broken ? 'змінилося обладнання — повтори' : c ? `${fmtResult(c)} · ${fmtShort(c.date)}${s?.provisional ? ' · попереднє' : ''}` : 'ще ні'} />
+                  sub={need ? 'потрібна резинка' : unsaved != null ? `введено ${unsaved}, але не збережено — натисни, щоб завершити` : s?.painHold ? 'на паузі через біль' : s?.painReturn ? 'повернення після болю' : broken ? 'змінилося обладнання — повтори' : c ? `${fmtResult(c)} · ${fmtShort(c.date)}${s?.provisional ? ' · попереднє' : ''}` : plan?.bandId ? `резинка: ${bandName(data, plan.bandId)}` : 'без резинки'} />
               )
             })}
           </div>
@@ -84,7 +85,7 @@ function Wizard({ ex }: { ex: Exercise }) {
     const kept = draftSaved?.load
     if (kept && usable(kept)) return kept
     if (state && usable(state.load)) return state.load
-    const demo = withDemoMedia(ex, suggestLoad(ex, data.bands), data.bands.find(isUsableBand)?.id ?? null)
+    const demo = withDemoMedia(ex, suggestLoad(ex, data.bands), startBandFor(ex, data.bands)?.id ?? null)
     return demo && usable(demo) ? demo : suggestLoad(ex, data.bands)
   })
   /** Повторний тест того самого навантаження: контрольний (прогрес зберігається) чи перерахунок цілей. */
@@ -98,7 +99,7 @@ function Wizard({ ex }: { ex: Exercise }) {
   const [pain, setPain] = useState(false)
   const [notes, setNotes] = useState(draftSaved?.notes ?? '')
   useEffect(() => {
-    if (step !== 'technique') saveDraft(ex.id, { day: toDay(), step, load, testType, purpose, value, sides, rom, tempo, rested, notes })
+    if (step !== 'technique') saveDraft(ex.id, { v: 2, day: toDay(), step, load, testType, purpose, value, sides, rom, tempo, rested, notes })
   }, [ex.id, step, load, testType, purpose, value, sides, rom, tempo, rested, notes])
   const top = useRef<HTMLDivElement>(null)
   const arm = useArm(step)
@@ -179,6 +180,7 @@ function Wizard({ ex }: { ex: Exercise }) {
   const body = {
     technique: (
       <>
+        <div className="card take"><span className="t-label">{variant.usesBand ? 'Візьми цю резинку' : 'Без резинки'}</span><LoadTag data={data} ex={ex} load={load} big /></div>
         <ExerciseMedia ex={ex} load={load} />
         <ol className="steps">{guide.technique.map((t) => <li key={t}>{t}</li>)}</ol>
         {guide.safety.map((t) => <p key={t} className="callout">{t}</p>)}
@@ -350,14 +352,16 @@ function HoldTimer({ value, onChange, settings }: { value: number | null; onChan
 }
 
 const NO_SIDES: SideValues = { left: null, right: null }
-interface Draft { day: string; step: Step; load: Load | null; testType: 'max' | 'submax'; purpose?: 'control' | 'recalibrate'; value: number | null; sides?: SideValues; rom: boolean; tempo: boolean; rested: boolean; notes: string }
+interface Draft { v?: 2; day: string; step: Step; load: Load | null; testType: 'max' | 'submax'; purpose?: 'control' | 'recalibrate'; value: number | null; sides?: SideValues; rom: boolean; tempo: boolean; rested: boolean; notes: string }
 const draftKey = (id: string) => `sport.calibration-draft.${id}`
 function loadDraft(id: string): Draft | null {
   try {
     const d = JSON.parse(localStorage.getItem(draftKey(id)) ?? 'null') as Draft | null
     const num = (v: unknown) => v === null || Number.isFinite(v)
     if (d && (d.step as string) === 'warmup') d.step = 'load'
-    return d && d.day === toDay() && STEPS.includes(d.step) && num(d.value) && (!d.sides || (num(d.sides.left) && num(d.sides.right))) ? d : null
+    return d && d.day === toDay() && STEPS.includes(d.step) && num(d.value) && (!d.sides || (num(d.sides.left) && num(d.sides.right)))
+      // порожня чернетка до зміни стартових резинок тримала б стару, залегку
+      && (d.v === 2 || draftValue(d) != null) ? d : null
   } catch { return null }
 }
 /** Введений у чернетці результат (для двох рук — слабша, коли є обидві); null — ще нічого не введено. */

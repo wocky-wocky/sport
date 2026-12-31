@@ -14,7 +14,10 @@ async (page, { base }) => {
   await page.reload(); await page.waitForTimeout(900)
   const reloaded = await row('Віджимання')
   await go('exercises'); const list = (await row('Віджимання')).replace(/\s+/g, ' ')
+  await go('calibrate'); const bandInList = await row('Тяга резинки сидячи')
+  await page.evaluate(() => { const d = new Date(), z = (n) => String(n).padStart(2, '0'); localStorage.setItem('sport.calibration-draft.band-row', JSON.stringify({ day: `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`, step: 'load', load: { variantId: 'band', bandId: 'pb-13-red', setupId: 'feet-wrap' }, testType: 'submax', value: null, rom: true, tempo: true, rested: true, notes: '' })) })
+  await go('calibrate/band-row'); const take = await page.locator('.take').innerText()
   await enter('band-curl', 18); await page.reload(); await page.waitForTimeout(700)
   await go('calibrate'); const draft = await row('Згинання рук на біцепс')
-  return { asked, saved, reloaded, list, draft, errors }
+  return { bandInList, take, asked, saved, reloaded, list, draft, errors }
 }

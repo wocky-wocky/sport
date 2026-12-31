@@ -316,3 +316,4 @@ input[type=range] { width: 100%; height: 32px; accent-color: var(--lime); }
 .syncline.offline::before { background: #ffd43b; }
 .syncline.error::before, .syncline.newer::before { background: var(--red); }
 .start-band { color: var(--lime); }
+.take { display: grid; gap: var(--s2); border: 1.5px solid var(--lime); }
