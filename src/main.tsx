@@ -12,12 +12,16 @@ import '@fontsource/montserrat/cyrillic-600.css'
 import '@fontsource/montserrat/cyrillic-700.css'
 import App from './App.tsx'
 import { initStore, onUpdateReady, repo } from './app/store.ts'
+import { watchForUpdates } from './app/update.ts'
 import { emptyData } from './storage/schema.ts'
 import './styles.css'
 
 const root = ReactDOM.createRoot(document.getElementById('root')!)
 
-const update = registerSW({ onNeedRefresh: () => onUpdateReady(() => void update(true)) })
+const update = registerSW({
+  onNeedRefresh: () => onUpdateReady(() => void update(true)),
+  onRegisteredSW: (_url, reg) => { if (reg) watchForUpdates(() => { void reg.update().catch(() => {}) }) },
+})
 
 /** Пошкоджені дані не перезаписуємо мовчки: людина може спершу їх забрати. */
 function Corrupt({ errors, raw }: { errors: string[]; raw: unknown }) {

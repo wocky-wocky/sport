@@ -5,6 +5,7 @@ import { Repo, type Loaded } from '../storage/repo.ts'
 import type { AppData } from '../domain/types.ts'
 import { DB_NAME } from '../media/config.ts'
 import { resumeAudio } from '../services/audio.ts'
+import { canUpdateNow } from './update.ts'
 import { Syncer, type SyncState } from '../sync/sync.ts'
 
 export let repo: Repo
@@ -16,7 +17,19 @@ export const setNotice = (n: Notice) => { notice = n; noticeListeners.forEach((l
 export const useNotice = () => useSyncExternalStore((cb) => { noticeListeners.add(cb); return () => noticeListeners.delete(cb) }, () => notice)
 
 export let applyUpdate: () => void = () => location.reload()
-export const onUpdateReady = (apply: () => void) => { applyUpdate = apply; setNotice('update') }
+export const onUpdateReady = (apply: () => void) => {
+  let started = false
+  const attempt = () => {
+    if (started || !repo?.data || !canUpdateNow(location.hash, !!repo.data.active)) return
+    started = true
+    void repo.flush().finally(apply)
+  }
+  applyUpdate = apply
+  setNotice('update')
+  attempt()
+  window.addEventListener('hashchange', attempt)
+  document.addEventListener('visibilitychange', attempt)
+}
 
 export async function initStore(): Promise<Loaded> {
   let backend: Backend
