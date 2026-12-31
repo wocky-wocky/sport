@@ -77,7 +77,7 @@ export const EXERCISES: Exercise[] = [
       'Витисни руки вгору, голову трохи пропусти вперед під руками.',
       'Опускай до плечей під контролем.',
     ],
-    safety: ['Резинка повинна бути повністю під серединою стопи.', 'Біль у плечі або прогин у попереку — зменш навантаження.'],
+    safety: ['Резинка повинна бути повністю під серединою стопи.', 'Тримай натягнуту резинку подалі від обличчя.', 'Біль у плечі або прогин у попереку — зменш навантаження.'],
     primary: ['deltoids'], secondary: ['triceps', 'traps', 'abs'], equipment: 'Замкнена резинка',
     sets: 3, range: [8, 12], restSec: compound, secPerRep: 4, priority: 3,
     variants: bandOnly, defaultVariant: 'band', setups: [...underFeet, singleArmPress], mediaId: 'band-press',

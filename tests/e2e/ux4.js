@@ -169,10 +169,10 @@ async (page, env) => {
   await shot('gate-exercise')
   await load('upper'); await go('')
   await tap(START); await tap('Розминку завершено')
-  // шукаємо вправу без демонстрації (трицепс під однією стопою)
+  // шукаємо вправу без демонстрації (двосторонній жим)
   for (let i = 0; i < 8; i++) {
     await btn(/^(Готовий|Почати тест)$/).first().waitFor()
-    if (await page.getByRole('heading', { name: 'Розгинання на трицепс над головою' }).count()) break
+    if (await page.getByRole('heading', { name: 'Жим над головою' }).count()) break
     await tap('Пропустити вправу')
   }
   await page.waitForTimeout(700)

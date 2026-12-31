@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { IdbBackend, LocalStorageBackend, type Backend } from '../storage/backend.ts'
 import { Repo, type Loaded } from '../storage/repo.ts'
 import type { AppData } from '../domain/types.ts'
+import { DB_NAME } from '../media/config.ts'
 import { resumeAudio } from '../services/audio.ts'
 
 export let repo: Repo
@@ -19,7 +20,7 @@ export const onUpdateReady = (apply: () => void) => { applyUpdate = apply; setNo
 export async function initStore(): Promise<Loaded> {
   let backend: Backend
   let fallback = false
-  try { backend = await IdbBackend.open() } catch { backend = new LocalStorageBackend(localStorage); fallback = true }
+  try { backend = await IdbBackend.open(DB_NAME) } catch { backend = new LocalStorageBackend(localStorage); fallback = true }
   repo = new Repo(backend, localStorage)
   repo.onError = (e) => setNotice(e)
   // інші вкладки підхоплюють запис одразу, а не перезаписують його

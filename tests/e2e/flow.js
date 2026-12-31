@@ -151,7 +151,7 @@ async (page) => {
   await page.reload()
   await page.locator('.week').waitFor()
   await page.goto(base + '/#/exercise/band-curl'); await page.waitForTimeout(3000)
-  const offline = { title: await page.locator('h1').innerText(), canvas: await page.locator('canvas').count(), font: await page.evaluate(() => document.fonts.check('600 16px Montserrat', 'Привіт')) }
+  const offline = { title: await page.locator('h1').innerText(), video: await page.locator('.media video').count(), font: await page.evaluate(() => document.fonts.check('600 16px Montserrat', 'Привіт')) }
   await shot('25-offline-exercise')
   await page.goto(base + '/#/'); await page.locator('.week').waitFor()
   await btn(startBtn).click(); await btn('Розминку завершено').waitFor()

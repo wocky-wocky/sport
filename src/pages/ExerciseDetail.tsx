@@ -25,6 +25,7 @@ export default function ExerciseDetail() {
   const s = data.exercises[ex.id]
   const series = exerciseSeries(data, ex.id)
   const calibrations = data.calibrations.filter((c) => c.exerciseId === ex.id).reverse()
+  const test = s && data.calibrations.find((c) => c.id === s.calibrationId)
   const decision = [...data.decisions].reverse().find((d) => d.exerciseId === ex.id)
   const today = toDay()
   const shown = s?.load ?? demoLoad(ex)
@@ -57,7 +58,8 @@ export default function ExerciseDetail() {
             {s.painReturn && <p className="callout">Повернення після болю: спершу полегшене тренування, без тестів.</p>}
             {s.provisional && <p className="callout">Попереднє калібрування (умови непридатні): воно не підвищує навантаження до придатного тесту.</p>}
             <LoadTag data={data} ex={ex} load={s.load} />
-            <p className="t-body num">Постійні цілі: {s.targets.map((t) => fmtValue(t, ex.metric)).join(' / ')}{perSide}</p>
+            {test && <p className="t-body num">Твій результат у тесті: <b>{fmtResult(test)}</b> · {fmtShort(test.date)}</p>}
+            <p className="t-body num">Цілі на підходи: {s.targets.map((t) => fmtValue(t, ex.metric)).join(' / ')}{perSide}</p>
             {s.rampFactor != null && <p className="t-cap">Наступне тренування тимчасово легше (≈{Math.round(s.rampFactor * 100)}%).</p>}
             {!s.painHold && !s.painReturn && !s.needsRecalibration && <p className="t-cap">{due}</p>}
             {decision && <p className="why">{decision.text}</p>}

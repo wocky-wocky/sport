@@ -7,7 +7,7 @@ import { MEDIA, type MediaAsset, type MediaSpec } from './manifest.ts'
 import { MEDIA_CACHE_NAME } from './cachePolicy.ts'
 import { MEDIA_CONFIG } from './config.ts'
 import { isUnilateral } from '../domain/sides.ts'
-import { allowedSetups, allowedVariants } from '../domain/availability.ts'
+import { allowedSetups, allowedVariants, isLoadAllowed } from '../domain/availability.ts'
 
 export type Media =
   | { kind: 'video'; src: string; poster?: string; altPoster?: string; aspect?: number }
@@ -30,8 +30,8 @@ export const MODEL_3D: Record<string, string> = {
 
 export const mediaKey = (id: ExerciseId, load: Pick<Load, 'variantId' | 'setupId'>) => `${id}|${load.variantId}|${load.setupId}`
 
-export function findSpec(id: ExerciseId, load: Load, manifest: MediaSpec[] = MEDIA) {
-  return manifest.find((m) => m.approved && m.exerciseId === id && m.variantId === load.variantId && m.setupIds.includes(load.setupId))
+export function findSpec(id: ExerciseId, load: Load, manifest: MediaSpec[] = MEDIA, candidates: boolean = MEDIA_CONFIG.candidates) {
+  return manifest.find((m) => (m.approved || candidates) && m.exerciseId === id && m.variantId === load.variantId && m.setupIds.includes(load.setupId))
 }
 
 /** Що показати, якщо затвердженого файлу немає чи він не відкрився. Стара 3D — лише коли ввімкнена конфігурацією. */
@@ -52,13 +52,13 @@ export function assetFor(spec: MediaSpec, uni: boolean, side?: Side): MediaAsset
 }
 
 /** Затверджена специфікація для навантаження (незалежно від сторони). */
-export const specFor = (id: ExerciseId, load: Load, manifest: MediaSpec[] = MEDIA) => {
-  const spec = findSpec(id, load, manifest)
+export const specFor = (id: ExerciseId, load: Load, manifest: MediaSpec[] = MEDIA, candidates?: boolean) => {
+  const spec = findSpec(id, load, manifest, candidates)
   return spec && (assetFor(spec, isUnilateral(id, load), 'left') && (!isUnilateral(id, load) || assetFor(spec, true, 'right'))) ? spec : undefined
 }
 
-export function resolveMedia(id: ExerciseId, load: Load, base = '/', manifest: MediaSpec[] = MEDIA, opts: { side?: Side; legacy3d?: boolean } = {}): Media {
-  const spec = findSpec(id, load, manifest)
+export function resolveMedia(id: ExerciseId, load: Load, base = '/', manifest: MediaSpec[] = MEDIA, opts: { side?: Side; legacy3d?: boolean; candidates?: boolean } = {}): Media {
+  const spec = findSpec(id, load, manifest, opts.candidates)
   const url = (p?: string) => (p ? `${base}${p}` : undefined)
   const asset = spec ? assetFor(spec, isUnilateral(id, load), opts.side) : null
   const aspect = spec?.aspect ? { aspect: spec.aspect } : {}
@@ -78,8 +78,19 @@ export function videoUrls(id: ExerciseId, load: Load, base = '/', manifest: Medi
   return files.flatMap((a) => (a?.video ? [`${base}${a.video}`] : []))
 }
 
+/** Усі ролики, які можна показати (затверджені; у тестовій збірці й кандидати). Для одноразового завантаження комплекту. */
+export const allVideoUrls = (base = '/', manifest: MediaSpec[] = MEDIA, candidates: boolean = MEDIA_CONFIG.candidates): string[] =>
+  manifest.filter((m) => (m.approved || candidates) && m.kind === 'loop' && m.setupIds.length)
+    .flatMap((m) => (m.sides ? [m.sides.left, m.sides.right] : [m]).flatMap((a) => (a.video ? [`${base}${a.video}`] : [])))
+
 /** Навантаження для показу, коли вправу ще не відкалібровано. */
 export const demoLoad = (ex: Exercise): Load => {
+  // показуємо спосіб, для якого є ролик, а не перший у списку
+  for (const m of MEDIA) {
+    if (m.exerciseId !== ex.id) continue
+    const load: Load = { variantId: m.variantId, bandId: null, setupId: m.setupIds[0] ?? '' }
+    if (m.setupIds.length && isLoadAllowed(ex, load) && specFor(ex.id, load)) return load
+  }
   const allowed = allowedVariants(ex)
   const v = allowed.find((x) => x.id === ex.defaultVariant) ?? allowed[0] ?? ex.variants[0]
   return { variantId: v.id, bandId: null, setupId: v.usesBand ? allowedSetups(ex, v)[0]?.id ?? 'none' : 'none' }
@@ -110,4 +121,34 @@ export async function warmMediaCache(urls: string[], env: WarmEnv = defaultEnv()
     try { await cache.add(u); added.push(u) } catch { /* без мережі чи 404 — наступного разу */ }
   }
   return added
+}
+
+/**
+ * Після оновлення версії медіа прибрати з кешу ролики, яких уже немає в маніфесті (нова версія файлу = нова назва).
+ * Порівнюємо за шляхом, без origin і параметрів. Повертає видалені адреси.
+ */
+export async function pruneMediaCache(keepUrls: string[], env: Pick<WarmEnv, 'caches'> = defaultEnv()): Promise<string[]> {
+  if (!env.caches) return []
+  const cache = await env.caches.open(MEDIA_CACHE_NAME)
+  const keep = new Set(keepUrls.map((u) => new URL(u, 'http://x').pathname))
+  const removed: string[] = []
+  for (const req of await cache.keys()) {
+    if (keep.has(new URL(req.url).pathname)) continue
+    if (await cache.delete(req)) removed.push(req.url)
+  }
+  return removed
+}
+
+/**
+ * Для вправи без власного навантаження початкове — спосіб, для якого є ролик (резинка — та, що
+ * запропонована). Так калібрування одразу показує демонстрацію без демо-профілю. Без придатного ролика — `base` без змін.
+ */
+export function withDemoMedia(ex: Exercise, base: Load | null, anyBandId: string | null = null, candidates: boolean = MEDIA_CONFIG.candidates, manifest: MediaSpec[] = MEDIA): Load | null {
+  for (const m of manifest) {
+    if (m.exerciseId !== ex.id || !m.setupIds.length) continue
+    const demo: Load = { variantId: m.variantId, bandId: null, setupId: m.setupIds[0] }
+    if (!isLoadAllowed(ex, demo) || !specFor(ex.id, demo, manifest, candidates)) continue
+    return ex.variants.find((x) => x.id === demo.variantId)?.usesBand ? ((base?.bandId ?? anyBandId) ? { ...demo, bandId: base?.bandId ?? anyBandId } : base) : demo
+  }
+  return base
 }

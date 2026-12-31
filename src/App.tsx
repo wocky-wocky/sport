@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { preload3D } from './viewer3d/Exercise3D.tsx'
-import { plannedVideoUrls, warmMediaCache } from './media/adapter.ts'
-import { MEDIA_CONFIG } from './media/config.ts'
+import { allVideoUrls, pruneMediaCache, warmMediaCache } from './media/adapter.ts'
+import { MEDIA_CONFIG, MHR_TEST } from './media/config.ts'
 import { applyUpdate, setNotice, useData, useNotice, type Notice } from './app/store.ts'
 import { interruptIfRunning } from './app/workoutController.ts'
 import Home from './pages/Home.tsx'
@@ -40,15 +40,13 @@ export default function App() {
   const data = useData()
   const notice = useNotice()
   useEffect(() => { if (MEDIA_CONFIG.legacy3d) preload3D() }, [])
-  // кешуємо лише ролики навантажень, які людина реально використовує, по одному й у простої
-  const used = [...Object.values(data.exercises).flatMap((s) => (s ? [{ id: s.exerciseId, load: s.load }] : [])), ...(data.active?.plan.items ?? []).map((i) => ({ id: i.exerciseId, load: i.load }))]
-  const videos = plannedVideoUrls(used, import.meta.env.BASE_URL)
-  const videosKey = videos.join('|')
+  // весь комплект (≈2,8 МБ) завантажуємо один раз для офлайн-тренувань: по одному, у простої, не при економії трафіку.
+  // Уже кешовані файли не качаються повторно; після оновлення версії зайві файли прибираються з кешу.
   useEffect(() => {
-    if (!videos.length) return
-    const id = setTimeout(() => void warmMediaCache(videos), 2500)
+    const videos = allVideoUrls(import.meta.env.BASE_URL)
+    const id = setTimeout(() => { void warmMediaCache(videos).then(() => pruneMediaCache(videos)).catch(() => {}) }, 2500)
     return () => clearTimeout(id)
-  }, [videosKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [])
   // пішли з екрана тренування (чи перезапустили застосунок деінде) — тренування «перерване»
   // адресу читаємо напряму: стан маршрутизатора оновлюється пізніше за дані
   useEffect(() => { if (!location.hash.startsWith('#/workout')) interruptIfRunning() }, [pathname, data.active?.id])
@@ -58,6 +56,7 @@ export default function App() {
   const showNotice = notice && !(notice === 'update' && (data.active || immersive))
   return (
     <>
+      {MHR_TEST && <div className="mhr-badge" aria-hidden="true">Тест MHR F.4 · кандидати, не затверджено · окремі дані</div>}
       {showNotice && (
         <div className="notice" role="alert">
           <span className="grow">{NOTICE[notice]}</span>

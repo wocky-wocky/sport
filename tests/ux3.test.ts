@@ -393,7 +393,7 @@ test('прихований варіант не стає запланованим
 
 test('чужа демонстрація не показується як запасна', () => {
   assert.equal(resolveMedia('band-curl', L('b1', 'under-one-foot')).kind, 'placeholder')
-  assert.equal(resolveMedia('band-squat', { variantId: 'bodyweight', bandId: null, setupId: 'none' }).kind, 'placeholder')
+  assert.equal(resolveMedia('band-triceps', L('b1', 'rear-foot')).kind, 'placeholder')
 })
 
 // ── міграція ──

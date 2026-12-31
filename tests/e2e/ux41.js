@@ -60,6 +60,7 @@ async (page, env) => {
       calibration.specs = await page.locator('.item .item-sub').filter({ hasText: /кг · \d+\sмм/ }).count()
       await sizes('calibration-load')
     }
+    if (id === 'band-squat') await tap('З резинкою')
     await page.getByRole('button', { name: /Чорна/ }).click()
     await tap('Далі')
     const input = page.getByRole('textbox', { name: /Значення/ })

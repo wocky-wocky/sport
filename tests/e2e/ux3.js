@@ -19,7 +19,7 @@ async (page, env) => {
     await page.setViewportSize({ width: size.width, height: Math.max(size.height, height) }); await page.waitForTimeout(200)
     await shot(n); await page.setViewportSize(size)
   }
-  const targets = async () => (await page.getByText(/Постійні цілі:/).innerText()).trim()
+  const targets = async () => (await page.getByText(/Цілі на підходи:/).innerText()).trim()
   await page.setViewportSize({ width: 390, height: 844 })
   await go('')
 

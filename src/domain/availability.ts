@@ -17,7 +17,7 @@ export const HIDDEN_OPTIONS: HiddenOption[] = []
  * Способи з `unapproved` не пропонуються. Увімкнути для перевірки можна лише під час збирання
  * (`VITE_PREVIEW_UNAPPROVED=1`); у звичайній збірці перемикача немає.
  */
-export const PREVIEW = { unapproved: import.meta.env?.VITE_PREVIEW_UNAPPROVED === '1' }
+export const PREVIEW = { unapproved: import.meta.env?.VITE_PREVIEW_UNAPPROVED === '1' || import.meta.env?.VITE_MHR_TEST === '1' }
 
 const matches = (h: HiddenOption, id: ExerciseId, variantId: string, setupId: string | null) =>
   h.exerciseId === id && (h.variantId === undefined || h.variantId === variantId) &&

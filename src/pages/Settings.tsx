@@ -11,6 +11,8 @@ import { audioSupported, playCue, unlockAudio, vibrationSupported } from '../ser
 import { wakeLockSupported } from '../services/wakeLock.ts'
 import { count, fmtDate, WORKOUTS } from '../ui/format.ts'
 import { Header, Row, Section, Stepper, Toggle } from '../ui/components/common.tsx'
+import { MHR_TEST } from '../media/config.ts'
+import MediaDiagnostics from './MediaDiagnostics.tsx'
 import { IconDownload, IconTarget, IconUpload, IconDumbbell } from '../ui/icons.tsx'
 
 const CUES: [Cue, string][] = [
@@ -149,7 +151,19 @@ function Backup() {
   const choose = async (file?: File) => {
     setPending(null); setMessage('')
     if (!file) return
-    const parsed = parseBackup(await file.text())
+    await prepare(await file.text())
+  }
+  /** Тестова збірка MHR: демо-профіль із усіма 10 вправами; далі звичайний імпорт із підтвердженням. */
+  const loadDemo = async (file: string) => {
+    setPending(null); setMessage('')
+    try {
+      const r = await fetch(`${import.meta.env.BASE_URL}${file}`)
+      if (!r.ok) throw new Error(String(r.status))
+      await prepare(await r.text())
+    } catch { setMessage('Демо-профіль не завантажився (потрібен інтернет при першому відкритті).') }
+  }
+  const prepare = async (text: string) => {
+    const parsed = parseBackup(text)
     if (!parsed.ok) return setMessage(parsed.error)
     try { await verifyPhotos(parsed.photos) } catch { return setMessage(BAD_PHOTOS) }
     setPending(parsed)
@@ -174,6 +188,13 @@ function Backup() {
         <button className="btn ghost grow" disabled={busy} onClick={() => void exportFile()}><IconDownload size={20} />Експорт</button>
         <label className="btn ghost grow"><IconUpload size={20} />Імпорт<input type="file" accept="application/json,.json" hidden onChange={(e) => { void choose(e.target.files?.[0]); e.target.value = '' }} /></label>
       </div>
+      {MHR_TEST && (
+        <div className="row" style={{ marginTop: 'var(--s3)' }}>
+          <button className="btn lime grow" disabled={busy} onClick={() => void loadDemo('mhr-demo-profile.json')}>Тест MHR: верхній день</button>
+          <button className="btn lime grow" disabled={busy} onClick={() => void loadDemo('mhr-demo-profile-lower.json')}>Тест MHR: нижній день</button>
+        </div>
+      )}
+      {MHR_TEST && <MediaDiagnostics />}
       {pending && (
         <div className="card stack" role="alertdialog" aria-label="Підтвердження імпорту">
           <p className="item-title">Замінити всі поточні дані?</p>

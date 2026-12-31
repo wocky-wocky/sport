@@ -279,14 +279,14 @@ test('резинки: пошкоджена не пропонується; вид
   assert.equal(saveBand(d, band('b9')).bands.length, 4)
 })
 
-test('media: перелік F.2.9 відповідає каталогу; нічого не затверджено', () => {
-  assert.equal(MEDIA.length, 10)
+test('media: перелік F.2.9 відповідає каталогу; затверджено все, крім жиму', () => {
+  assert.equal(MEDIA.length, 11) // 10 вправ; жим має дві специфікації (двосторонній без файлів і одноручний)
   assert.deepEqual(new Set(MEDIA.map((m) => m.exerciseId)), new Set(EXERCISES.map((e) => e.id)))
   for (const m of MEDIA) {
     const ex = getExercise(m.exerciseId)
     assert.ok(ex.variants.some((v) => v.id === m.variantId), m.sourceId)
     for (const s of m.setupIds) assert.ok(s === 'none' || ex.setups.some((x) => x.id === s), `${m.sourceId} ${s}`)
-    assert.equal(m.approved, false)
+    assert.equal(m.approved, m.exerciseId !== 'band-press', m.sourceId)
   }
   for (const key of Object.keys(MODEL_3D)) {
     const [id, v, s] = key.split('|')
@@ -304,7 +304,7 @@ test('media: враховує варіант і спосіб; чужу анім�
   assert.equal(resolveMedia('plank', { variantId: 'standard', bandId: null, setupId: 'none' }, '/', approved).kind, 'image')
   assert.equal(resolveMedia('plank', { variantId: 'knees', bandId: null, setupId: 'none' }, '/', approved).kind, 'placeholder')
   assert.equal(resolveMedia('band-row', press('feet'), '/', approved).kind, 'model3d', 'непідтверджена відповідність')
-  assert.equal(resolveMedia('band-squat', { variantId: 'bodyweight', bandId: null, setupId: 'none' }, '/').kind, 'placeholder')
+  assert.equal(resolveMedia('band-squat', { variantId: 'bodyweight', bandId: null, setupId: 'none' }, '/').kind, 'video')
 })
 
 const v2 = () => JSON.parse(readFileSync(new URL('./data-v2.json', import.meta.url), 'utf8'))

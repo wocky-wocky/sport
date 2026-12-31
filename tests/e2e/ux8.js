@@ -1,0 +1,20 @@
+/** Введений максимум не губиться: вихід хрестиком, закриття вкладки, перезавантаження, підписи у списку вправ. */
+async (page, { base }) => {
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e)))
+  await page.setViewportSize({ width: 390, height: 844 })
+  const go = async (r) => { await page.goto(base + '/#/' + r); await page.waitForTimeout(700) }
+  const tap = async (name) => { await page.waitForTimeout(500); await page.getByRole('button', { name, exact: true }).click(); await page.waitForTimeout(300) }
+  const row = (name) => page.locator('.item').filter({ hasText: name }).first().innerText()
+  const enter = async (id, n) => { await go('calibrate/' + id); await tap('Далі'); await tap('Далі'); await page.locator('.step-val input').first().fill(String(n)); await page.waitForTimeout(300) }
+  await enter('pushup', 25)
+  await tap('Закрити калібрування')
+  const asked = await page.getByRole('alertdialog').count()
+  await tap('Зберегти й вийти')
+  const saved = await row('Віджимання')
+  await page.reload(); await page.waitForTimeout(900)
+  const reloaded = await row('Віджимання')
+  await go('exercises'); const list = (await row('Віджимання')).replace(/\s+/g, ' ')
+  await enter('band-curl', 18); await page.reload(); await page.waitForTimeout(700)
+  await go('calibrate'); const draft = await row('Згинання рук на біцепс')
+  return { asked, saved, reloaded, list, draft, errors }
+}

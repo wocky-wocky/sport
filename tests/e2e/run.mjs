@@ -51,7 +51,7 @@ const expect = {
     'на 320×568 головна кнопка видима': (r) => r.primaryVisible,
     'біль ставить вправу на паузу': (r) => r.painHold === 1,
     'service worker активний': (r) => r.serviceWorker,
-    'офлайн: вправа, 3D, шрифт, старт': (r) => r.offline.canvas === 1 && r.offline.font && r.offline.workoutStarts,
+    'офлайн: вправа, відео, шрифт, старт': (r) => r.offline.video === 1 && r.offline.font && r.offline.workoutStarts,
     'лише очікувані помилки консолі': (r) => r.errors.every((e) => e.includes('AudioContext')),
   },
   extra: {
@@ -74,7 +74,7 @@ const expect = {
     'калібрування: порожньо, чернетка, прогрес, «на сьогодні»': (r) => r.calibration.calEmpty === '' && r.calibration.restored === '14' && r.calibration.progress === 1 && r.calibration.finishLater === 1,
     'заміна гуми вимагає калібрування': (r) => r.bands.dialog === 1 && r.bands.needsCalibration >= 1,
     'статистика розділена': (r) => r.stats.control === 1 && r.stats.work === 1 && r.stats.changes === 1 && r.stats.hold === 1,
-    'чужа анімація не показується': (r) => r.media.tricepsPlaceholder === 1,
+    'чужа анімація не показується': (r) => r.media.pressPlaceholder === 1,
     'розміри 320/390/430/1440: нічого не вилазить і активний підхід вміщається': (r) => !r.layout.some((x) => x.bad),
     'дві вкладки синхронні': (r) => r.twoTabs.first === r.twoTabs.second,
     'відео офлайн: частковий запит 206': (r) => r.rangeOffline.status === 206 && r.rangeOffline.bytes === 100 && r.offlineHome,
@@ -119,7 +119,7 @@ expect.ux4 = {
   'біль між сторонами: пауза, тест не зараховано, сторона збережена': (r) => { const p = r.test.pain; return p.hold && p.calibrations === 1 && p.sets.length === 1 && p.sets[0].left === 15 && p.sets[0].right === null },
   '320/390/430/1440: кнопки на екрані, активний підхід вміщається': (r) => r.layout.length === 16 && r.layout.every((x) => !x.bad),
   'звичайна збірка: одноручний прихований, історія лишається': (r) => r.gate.startButton >= 0 && r.gate.chip === 0 && r.gate.other === 1 && r.gate.hidden === 1 && r.gate.history >= 1,
-  'звичайна збірка: інструкція замість заглушки на підготовці й підході': (r) => { const g = r.gate.guide; return g.preparation === 1 && g.active === 1 && g.placeholder === 0 && g.steps === 3 && g.sides === 0 && g.small.height >= 100 },
+  'звичайна збірка: інструкція замість заглушки на підготовці й підході': (r) => { const g = r.gate.guide; return g.preparation === 1 && g.active === 1 && g.placeholder === 0 && g.steps === 4 && g.sides === 0 && g.small.height >= 100 },
   'без помилок сторінки': (r) => r.errors.length === 0,
 }
 
@@ -138,8 +138,16 @@ expect.ux41 = {
   'без помилок сторінки': (r) => r.errors.length === 0,
 }
 
+expect.ux8 = {
+  'вихід хрестиком з введеним числом питає про збереження': (r) => r.asked === 1,
+  '«Зберегти й вийти» справді зберігає; переживає перезавантаження': (r) => /\n25 · /.test(r.saved) && r.saved === r.reloaded,
+  'максимум і ціль підписані у списку вправ': (r) => /тест 25/.test(r.list) && /ціль \d+/.test(r.list),
+  'закрито без збереження: список нагадує про введене число': (r) => /введено 18, але не збережено/.test(r.draft),
+  'без помилок сторінки': (r) => r.errors.length === 0,
+}
+
 const profiles = await makeProfiles()
-const browser = await chromium.launch({ executablePath: EXE })
+const browser = await chromium.launch({ executablePath: EXE, args: ["--disable-audio-output"] })
 let failed = 0, total = 0
 for (const name of Object.keys(expect).filter((n) => !ONLY || ONLY.split(',').includes(n))) {
   if (name === 'ux4' && !PREVIEW_BASE) { console.log('\n## ux4\nFAIL  потрібна збірка попереднього перегляду: задай PREVIEW_BASE'); total++; failed++; continue }

@@ -104,7 +104,8 @@ test('каталог: односторонніх способів один, не
   assert.deepEqual(guideFor(press, BI()).technique, press.technique)
 })
 test('медіа: незатверджені ролики не підключені, для одноручного — не 3D двостороннього', () => {
-  assert.ok(MEDIA.every((m) => !m.approved && !m.setupIds.includes(SETUP)))
+  assert.ok(MEDIA.filter((m) => m.exerciseId === 'band-press').every((m) => !m.approved))
+  // у звичайній збірці кандидатні ролики не показуються, зокрема й для одноручного жиму
   assert.deepEqual(resolveMedia('band-press', UNI()), { kind: 'placeholder' })
 })
 

@@ -7,6 +7,7 @@ import { DAY_LABEL, exercisesFor, findExercise, EXERCISES } from '../domain/cata
 import { isHarder, isLoadAvailable, isUsableBand, loadKey, stepLoad, suggestLoad, variantOf } from '../domain/load.ts'
 import { toDay } from '../domain/dates.ts'
 import { allowedSetups, allowedVariants, isLoadAllowed } from '../domain/availability.ts'
+import { withDemoMedia } from '../media/adapter.ts'
 import { CONFIG } from '../domain/config.ts'
 import { applyCalibration, exclusionOf, workingTargets } from '../engine/calibration.ts'
 import { update, useData } from '../app/store.ts'
@@ -45,11 +46,14 @@ export function CalibrationList() {
               const c = s && data.calibrations.find((x) => x.id === s.calibrationId)
               const broken = s && (s.needsRecalibration || !isLoadAllowed(ex, s.load) || !isLoadAvailable(ex, s.load, data.bands))
               const need = !s && !suggestLoad(ex, data.bands)
+              // введене, але не збережене: видно в списку, дотик повертає до того самого кроку
+              const draft = loadDraft(ex.id)
+              const unsaved = !need && !s?.painHold && !s?.painReturn && draft ? draftValue(draft) : null
               return (
                 <Row key={ex.id} to={need ? '/bands' : `/calibrate/${ex.id}`}
                   icon={<span className={`tile ${s && !broken ? 'done' : ''}`}>{s && !broken ? <IconCheck size={22} /> : <IconTarget size={22} />}</span>}
                   title={ex.name}
-                  sub={need ? 'потрібна резинка' : s?.painHold ? 'на паузі через біль' : s?.painReturn ? 'повернення після болю' : broken ? 'змінилося обладнання — повтори' : c ? `${fmtResult(c)} · ${fmtShort(c.date)}${s?.provisional ? ' · попереднє' : ''}` : 'ще ні'} />
+                  sub={need ? 'потрібна резинка' : unsaved != null ? `введено ${unsaved}, але не збережено — натисни, щоб завершити` : s?.painHold ? 'на паузі через біль' : s?.painReturn ? 'повернення після болю' : broken ? 'змінилося обладнання — повтори' : c ? `${fmtResult(c)} · ${fmtShort(c.date)}${s?.provisional ? ' · попереднє' : ''}` : 'ще ні'} />
               )
             })}
           </div>
@@ -79,7 +83,9 @@ function Wizard({ ex }: { ex: Exercise }) {
   const [load, setLoad] = useState<Load | null>(() => {
     const kept = draftSaved?.load
     if (kept && usable(kept)) return kept
-    return state && usable(state.load) ? state.load : suggestLoad(ex, data.bands)
+    if (state && usable(state.load)) return state.load
+    const demo = withDemoMedia(ex, suggestLoad(ex, data.bands), data.bands.find(isUsableBand)?.id ?? null)
+    return demo && usable(demo) ? demo : suggestLoad(ex, data.bands)
   })
   /** Повторний тест того самого навантаження: контрольний (прогрес зберігається) чи перерахунок цілей. */
   const [purpose, setPurpose] = useState<'control' | 'recalibrate'>(draftSaved?.purpose ?? 'control')
@@ -100,6 +106,7 @@ function Wizard({ ex }: { ex: Exercise }) {
   useWakeLock(data.settings.wakeLock && step === 'perform')
 
   const exit = () => nav('/calibrate')
+  const [leaving, setLeaving] = useState(false)
   const returning = !!state?.painReturn && !state.needsRecalibration && usable(state.load)
   if (state?.painHold || returning) {
     return (
@@ -275,14 +282,24 @@ function Wizard({ ex }: { ex: Exercise }) {
   return (
     <div className="session" onPointerDown={unlockAudio}>
       <div className="session-top">
-        <button className="icon-btn" onClick={exit} aria-label="Закрити калібрування"><IconClose size={22} /></button>
+        <button className="icon-btn" onClick={() => (entered && !pain ? setLeaving(true) : exit())} aria-label="Закрити калібрування"><IconClose size={22} /></button>
         <div className="progress"><i style={{ width: `${((index + 1) / STEPS.length) * 100}%` }} /></div>
       </div>
       <div className="session-body stack" ref={top} key={step}>
         <div><p className="t-label">Калібрування · {title}</p><h1 className="ex-title">{ex.name}</h1></div>
         {body}
       </div>
-      <div className="session-foot row" onClickCapture={arm}>
+      {leaving && (
+        <div className="session-foot stack" role="alertdialog" aria-label="Зберегти результат?">
+          <p className="item-title">Зберегти результат: {result} {ex.metric === 'seconds' ? 'с' : 'повт.'}?</p>
+          <button className="btn lime full xl" onClick={save}>Зберегти й вийти</button>
+          <div className="row">
+            <button className="btn ghost grow" onClick={() => setLeaving(false)}>Назад до тесту</button>
+            <button className="btn text danger" onClick={() => { saveDraft(ex.id, null); exit() }}>Не зберігати</button>
+          </div>
+        </div>
+      )}
+      <div className="session-foot row" hidden={leaving} style={leaving ? { display: 'none' } : undefined} onClickCapture={arm}>
         {index > 0 && <button className="btn ghost" onClick={() => setStep(STEPS[index - 1])}>Назад</button>}
         {step === 'result'
           ? (pain ? <button className="btn lime grow xl" onClick={exit}>Закрити</button> : <button className="btn lime grow xl" disabled={!entered} onClick={save}>Зберегти</button>)
@@ -341,6 +358,11 @@ function loadDraft(id: string): Draft | null {
     if (d && (d.step as string) === 'warmup') d.step = 'load'
     return d && d.day === toDay() && STEPS.includes(d.step) && num(d.value) && (!d.sides || (num(d.sides.left) && num(d.sides.right))) ? d : null
   } catch { return null }
+}
+/** Введений у чернетці результат (для двох рук — слабша, коли є обидві); null — ще нічого не введено. */
+function draftValue(d: Draft) {
+  const v = d.sides && d.sides.left != null && d.sides.right != null ? Math.min(d.sides.left, d.sides.right) : d.value
+  return v != null && v >= 1 ? v : null
 }
 function saveDraft(id: string, d: Draft | null) {
   try { if (d) localStorage.setItem(draftKey(id), JSON.stringify(d)); else localStorage.removeItem(draftKey(id)) } catch { /* чернетка необов'язкова */ }

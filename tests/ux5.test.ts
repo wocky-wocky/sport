@@ -20,12 +20,14 @@ const sidedSpec = (over: Partial<MediaSpec> = {}) => spec({
   sides: { left: { video: 'media/p-left.mp4', poster: 'media/p-left.webp' }, right: { video: 'media/p-right.mp4', poster: 'media/p-right.webp' } }, ...over,
 })
 
-test('F.3.2-прев\'ю не підключені: нічого не затверджено, шляхів на прев\'ю немає', () => {
+test('F.3.2-прев\'ю не підключені: шляхів на прев\'ю немає', () => {
   for (const m of MEDIA) {
-    assert.equal(m.approved, false, m.sourceId)
+    assert.equal(m.approved, m.exerciseId !== 'band-press', m.sourceId)
     for (const f of [m.video, m.poster, m.altPoster, ...Object.values(m.sides ?? {}).flatMap((a) => [a.video, a.poster, a.altPoster])]) assert.ok(!f || !/f3\d|f32|preview|30fps/i.test(f), String(f))
   }
-  for (const ex of EXERCISES) for (const v of ex.variants) assert.equal(resolveMedia(ex.id, load(v.id, 'none'), '/').kind === 'video', false)
+  // без способу кріплення ролик мають лише вправи з власною вагою
+  const plain = EXERCISES.flatMap((ex) => ex.variants.filter((v) => resolveMedia(ex.id, load(v.id, 'none'), '/').kind === 'video').map((v) => `${ex.id}/${v.id}`))
+  assert.deepEqual(plain.sort(), ['band-squat/bodyweight', 'pushup/standard'])
 })
 
 test('MP4 і WebP: відео по колу та статична демонстрація, шляхи з base, пропорції', () => {

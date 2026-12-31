@@ -218,7 +218,10 @@ input[type=range] { width: 100%; height: 32px; accent-color: var(--lime); }
 .media-sides button { min-height: 40px; border: 0; border-radius: 99px; padding: 0 16px; background: rgba(29,27,28,.75); color: #fff; font-size: 13px; font-weight: 600; }
 .media-sides button.on { background: var(--lime); color: var(--bg); }
 .media-play { position: absolute; inset: 0; margin: auto; width: 64px; height: 64px; border: 0; border-radius: 50%; background: rgba(29,27,28,.75); color: #fff; font-size: 24px; }
-.media-alt { position: absolute; left: 12px; top: 12px; min-height: 36px; border: 0; border-radius: 99px; padding: 0 14px; background: rgba(29,27,28,.75); font-size: 13px; font-weight: 600; }
+.media-alt { display: none; color: #fff; position: absolute; left: 12px; top: 12px; min-height: 36px; border: 0; border-radius: 99px; padding: 0 14px; background: rgba(29,27,28,.75); font-size: 13px; font-weight: 600; }
+.media-back { position: relative; margin: var(--s2) 0 0; border-radius: var(--r-lg); overflow: hidden; }
+.media-back img { display: block; width: 100%; height: auto; }
+.media-back figcaption { position: absolute; left: 0; bottom: 0; padding: var(--s2) var(--s3); font-size: 12px; font-weight: 600; color: var(--text-2); }
 
 /* Демонстрація займає весь вільний простір екрана; кадр моделі вписується цілком, без обрізання. */
 .session-body.fill { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s2) 0; }
@@ -231,6 +234,10 @@ input[type=range] { width: 100%; height: 32px; accent-color: var(--lime); }
 .stage .v3-muscle { display: none; }
 .stage .placeholder-media, .stage .media { aspect-ratio: auto; height: 100%; }
 .stage .media video, .stage .media img { height: 100%; max-height: none; }
+.stage .media-pair { display: flex; flex-direction: column; }
+.stage .media-pair .media { flex: 3 1 0; min-height: 0; height: auto; }
+.stage .media-back { flex: 2 1 0; min-height: 0; margin: 0; }
+.stage .media-back img { height: 100%; object-fit: contain; }
 .titlerow { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); }
 .titlerow .ex-title { min-width: 0; font-size: 20px; }
 .setno { flex: none; font-size: 14px; font-weight: 700; color: var(--lime); }
@@ -265,6 +272,8 @@ input[type=range] { width: 100%; height: 32px; accent-color: var(--lime); }
   .session-body.fill { gap: 4px; }
   .session-body.fill > .stage { flex-basis: 108px; }
   .session-body.fill .cue { display: none; }
+  .stage .media-back { display: none; }
+  .stage .media-alt { display: block; }
   /* другий рядок із заявленим опором не повинен виштовхувати кнопки на коротких екранах */
   .session-body.fill { padding: 2px 0; }
   .session-body.fill .loadtag { font-size: 12px; line-height: 1.3; }
@@ -278,8 +287,9 @@ input[type=range] { width: 100%; height: 32px; accent-color: var(--lime); }
   .sidebar-now b { font-size: 15px; }
   .btn.xl { min-height: 58px; }
   .bigtime { font-size: 72px; }
-  .ring { width: 116px; height: 116px; }
-  .ring b { font-size: 36px; }
+  .ring { width: 100px; height: 100px; }
+  .ring b { font-size: 32px; }
+  .card.next { padding: var(--s3); }
   .btn { min-height: 46px; }
   .exit-row .btn { min-height: 40px; }
   .step-val input { font-size: 48px; height: 56px; }
@@ -294,3 +304,10 @@ input[type=range] { width: 100%; height: 32px; accent-color: var(--lime); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* тестова збірка MHR: помітна, але не заважає кліку */
+.mhr-badge { position: fixed; top: 0; left: 0; right: 0; z-index: 50; padding: 2px 8px; background: var(--lime); color: var(--bg); font-size: 10px; font-weight: 700; text-align: center; pointer-events: none; }
+
+.thumb { width: 48px; height: 48px; flex: none; border-radius: 12px; object-fit: cover; background: var(--bg); }
+.exmax { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; }
+.exmax b { color: var(--text); }

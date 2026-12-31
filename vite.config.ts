@@ -16,6 +16,8 @@ export default defineConfig({
       registerType: 'prompt',
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       workbox: {
+        // тестова збірка MHR: нова версія діє одразу, старий кеш не лишається (інакше iPhone може показувати попередню збірку)
+        ...(process.env.VITE_MHR_TEST === '1' ? { skipWaiting: true, clientsClaim: true, cleanupOutdatedCaches: true } : {}),
         globPatterns: ['**/*.{js,css,html,svg,png,glb,webp,woff2}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         // ролики — окремий кеш із підтримкою часткових запитів (потрібно для відео в iOS Safari)
