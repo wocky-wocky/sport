@@ -5,7 +5,8 @@ import { toDay } from '../domain/dates.ts'
 import type { Cue } from '../workout/cues.ts'
 import { EXERCISES } from '../domain/catalog.ts'
 import { BAD_PHOTOS, buildBackup, importBackup, parseBackup, photoIds, verifyPhotos, type Parsed } from '../storage/backup.ts'
-import { repo, update, useData } from '../app/store.ts'
+import { repo, SYNC, syncNow, update, useData, useSync } from '../app/store.ts'
+import { syncText } from '../ui/sync.ts'
 import type { PreviousCopy } from '../storage/repo.ts'
 import { audioSupported, playCue, unlockAudio, vibrationSupported } from '../services/audio.ts'
 import { wakeLockSupported } from '../services/wakeLock.ts'
@@ -38,6 +39,8 @@ export default function Settings() {
         <Row to="/bands" icon={<span className="tile"><IconDumbbell size={22} /></span>} title="Мої резинки" sub={`${data.bands.filter((b) => b.status === 'available').length} доступно`} />
         <Row to="/calibrate" icon={<span className="tile"><IconTarget size={22} /></span>} title="Калібрування" sub={`${Object.keys(data.exercises).length} з ${EXERCISES.length} вправ`} />
       </div>
+
+      {SYNC && <SyncCard />}
 
       <Section title="Графік">
         <div className="chips">
@@ -79,6 +82,22 @@ export default function Settings() {
 
       <div ref={backupRef}><Backup /></div>
     </div>
+  )
+}
+
+/** Стан спільної бази на сервері. */
+function SyncCard() {
+  const s = useSync()
+  return (
+    <Section title="Спільна база">
+      <div className="card stack">
+        <p className="item-title" role="status">{syncText(s)}</p>
+        <p className="t-cap">Максимуми, тренування, резинки, графік і заміри зберігаються в базі на твоєму сервері та однакові на всіх пристроях. Без зв’язку все працює, а зміни відправляться пізніше.</p>
+        {s.status === 'offline' && <p className="t-cap">Щоб з’єднатися, увімкни Tailscale на цьому пристрої.</p>}
+        {s.status === 'error' && <p className="callout">{s.detail}. Дані на пристрої цілі.</p>}
+        <button className="btn ghost full" disabled={s.status === 'syncing'} onClick={() => void syncNow()}>Синхронізувати зараз</button>
+      </div>
+    </Section>
   )
 }
 
@@ -180,9 +199,9 @@ function Backup() {
   }
   return (
     <Section title="Резервна копія">
-      <p className="t-cap">Дані зберігаються лише в цьому браузері. Це не гарантовано назавжди: очищення даних сайту, брак місця чи видалення застосунку їх зітре. {space}</p>
+      <p className="t-cap">{SYNC ? 'Основна копія — у спільній базі. Файл потрібен лише про всяк випадок або щоб перенести дані зі старої версії.' : 'Дані зберігаються лише в цьому браузері. Це не гарантовано назавжди: очищення даних сайту, брак місця чи видалення застосунку їх зітре.'} {space}</p>
       <p className="t-cap">{data.lastBackupAt ? `Остання копія: ${fmtDate(toDay(Date.parse(data.lastBackupAt)))}` : 'Копій ще не було.'}</p>
-      <p className="t-cap">Дані прив’язані до адреси сайту ({location.origin}). Інша адреса, зокрема перехід з http на https, — це окреме порожнє сховище: спершу зроби експорт тут, потім імпорт там.</p>
+      {!SYNC && <p className="t-cap">Дані прив’язані до адреси сайту ({location.origin}). Інша адреса, зокрема перехід з http на https, — це окреме порожнє сховище: спершу зроби експорт тут, потім імпорт там.</p>}
       <div className="card flush list"><Toggle label="Включати фотографії" checked={photos} onChange={setPhotos} /></div>
       <div className="row" style={{ marginTop: 'var(--s3)' }}>
         <button className="btn ghost grow" disabled={busy} onClick={() => void exportFile()}><IconDownload size={20} />Експорт</button>

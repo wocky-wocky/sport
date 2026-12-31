@@ -311,3 +311,7 @@ input[type=range] { width: 100%; height: 32px; accent-color: var(--lime); }
 .thumb { width: 48px; height: 48px; flex: none; border-radius: 12px; object-fit: cover; background: var(--bg); }
 .exmax { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; }
 .exmax b { color: var(--text); }
+.syncline { display: flex; align-items: center; gap: 8px; margin: 0 0 var(--s2); min-height: 28px; font-size: 12px; font-weight: 600; color: var(--text-2); text-decoration: none; }
+.syncline::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--lime); }
+.syncline.offline::before { background: #ffd43b; }
+.syncline.error::before, .syncline.newer::before { background: var(--red); }

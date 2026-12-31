@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { DAY_LABEL, EXERCISES, getExercise } from '../domain/catalog.ts'
 import { addDays, toDay, weekStart } from '../domain/dates.ts'
 import { CONFIG } from '../domain/config.ts'
@@ -9,7 +9,8 @@ import { plannedSets } from '../workout/machine.ts'
 import { isComplete } from '../domain/sides.ts'
 import { reminders } from '../app/ops.ts'
 import { discardWorkout, dispatch, startWorkout } from '../app/workoutController.ts'
-import { useData } from '../app/store.ts'
+import { SYNC, useData, useSync } from '../app/store.ts'
+import { syncText } from '../ui/sync.ts'
 import { unlockAudio } from '../services/audio.ts'
 import { isUsableBand } from '../domain/load.ts'
 import { bandOf, count, EXS, fmtRelative, minutes, SETS, testTitle, WORKOUTS } from '../ui/format.ts'
@@ -18,6 +19,11 @@ import { IconAlert, IconCheck, IconDownload, IconPlay, IconTarget } from '../ui/
 
 const WD = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб']
 const STATUS = { done: 'виконано', missed: 'пропущено', planned: 'заплановано', rest: 'відпочинок' }
+
+function SyncLine() {
+  const s = useSync()
+  return <Link to="/settings" className={`syncline ${s.status}`} role="status">{syncText(s)}</Link>
+}
 
 export default function Home() {
   const data = useData()
@@ -107,6 +113,7 @@ export default function Home() {
         <div className="t-label grow">{new Date().toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
       </header>
 
+      {SYNC && <SyncLine />}
       {hero}
 
       <section className="card week" aria-label={`Цей тиждень: ${count(done.length, WORKOUTS)}`}>
@@ -138,7 +145,7 @@ export default function Home() {
             title={testTitle(test.kind, test.load, data.exercises[test.exerciseId]?.load)}
             sub={`${test.date <= today ? 'Вже час' : fmtRelative(test.date)} · ${getExercise(test.exerciseId).name}`} />
         )}
-        {remind.backup && <Row to="/settings#backup" icon={<span className="tile"><IconDownload size={20} /></span>} title="Зроби резервну копію" />}
+        {remind.backup && !SYNC && <Row to="/settings#backup" icon={<span className="tile"><IconDownload size={20} /></span>} title="Зроби резервну копію" />}
       </div>
     </div>
   )

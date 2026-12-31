@@ -5,10 +5,12 @@ import { MEDIA_CACHE_NAME, MEDIA_VIDEO_RE } from './src/media/cachePolicy.ts'
 
 // GitHub Pages віддає сайт з /sport/, локально — з кореня
 const base = process.env.GITHUB_ACTIONS ? '/sport/' : '/'
+// локальна перевірка спільної бази: VITE_SYNC=1 npm run dev + server/sport_server.py на 3225
+const proxy = { '/api': 'http://127.0.0.1:3225' }
 
 export default defineConfig({
   base,
-  server: { allowedHosts: true },
+  server: { allowedHosts: true, proxy },
   plugins: [
     react(),
     VitePWA({
