@@ -52,7 +52,7 @@ async (page, env) => {
 
   // ── калібрування: ручна заміна запропонованої резинки ──
   const calibration = { saved: [] }
-  for (const [id, value] of [['band-row', 17], ['band-squat', 17]]) {
+  for (const [id, value] of [['band-row', 14], ['band-squat', 14]]) {
     await go(`calibrate/${id}`)
     await tap('Далі')
     if (id === 'band-row') {

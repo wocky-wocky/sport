@@ -23,7 +23,9 @@ import { buildBackup, parseBackup } from '../src/storage/backup.ts'
 import { validateData } from '../src/storage/validate.ts'
 import { SCHEMA_VERSION } from '../src/storage/schema.ts'
 import { migrateV4, upgrade } from '../src/storage/migrate.ts'
-import { at, calibrate, record, session, withBands } from './fixtures.ts'
+import { at, calibrate, record, session, withBands, pinProgram } from './fixtures.ts'
+
+pinProgram()
 
 const D = '2026-03-02'
 const SETUP = 'under-one-foot-single-arm'

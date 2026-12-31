@@ -48,6 +48,8 @@ export interface Exercise {
   equipment: string
   sets: number
   range: [number, number]
+  /** З якої стандартної резинки почати тест: припущення для тренованої людини, далі вирішує результат. */
+  startBand?: string
   restSec: number
   /** Орієнтовна тривалість одного повторення, с (лише для оцінки тривалості). */
   secPerRep: number

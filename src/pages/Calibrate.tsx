@@ -4,7 +4,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-route
 import type { CalibrationRecord, Exercise, ExerciseId, Load, Side, SideValues, TestType } from '../domain/types.ts'
 import { guideFor, isUnilateral, setupOf, SIDE, sidesValue } from '../domain/sides.ts'
 import { DAY_LABEL, exercisesFor, findExercise, EXERCISES } from '../domain/catalog.ts'
-import { isHarder, isLoadAvailable, isUsableBand, loadKey, stepLoad, suggestLoad, variantOf } from '../domain/load.ts'
+import { isHarder, isLoadAvailable, isUsableBand, loadKey, harderAfter, startBandFor, stepLoad, testCap, suggestLoad, variantOf } from '../domain/load.ts'
 import { toDay } from '../domain/dates.ts'
 import { allowedSetups, allowedVariants, isLoadAllowed } from '../domain/availability.ts'
 import { withDemoMedia } from '../media/adapter.ts'
@@ -153,7 +153,8 @@ function Wizard({ ex }: { ex: Exercise }) {
   // пояснення рівно тих рішень, які буде збережено
   const verdicts = after.decisions.slice(data.decisions.length).filter((d) => !['CALIBRATED', 'CALIBRATION_TOO_EASY', 'CALIBRATION_TOO_HARD'].includes(d.code))
   const reference = [...data.calibrations].reverse().find((c) => c.exerciseId === ex.id && loadKey(c.load) === loadKey(load) && !exclusionOf(data, c))
-  const other = stepLoad(ex, load, data.bands, preview.fit === 'too-hard' ? 'lighter' : 'heavier')
+  const other = preview.fit === 'too-hard' ? stepLoad(ex, load, data.bands, 'lighter') : harderAfter(ex, load, data.bands, result ?? 0)
+  const start = startBandFor(ex, data.bands)
   const bands = data.bands.filter(isUsableBand)
   const variants = allowedVariants(ex)
   const setups = allowedSetups(ex, variant)
@@ -197,7 +198,7 @@ function Wizard({ ex }: { ex: Exercise }) {
               <div className="card flush list">
                 {bands.map((b) => (
                   <button key={b.id} className={`item ${b.id === load.bandId ? 'selected' : ''}`} aria-pressed={b.id === load.bandId} onClick={() => setLoad({ ...load, bandId: b.id })}>
-                    <Swatch color={b.color} size={28} /><span className="grow"><span className="item-title">{b.name}</span>{bandSpecs(b) && <span className="item-sub num">{bandSpecs(b)}</span>}</span>{b.id === load.bandId && <IconCheck />}
+                    <Swatch color={b.color} size={28} /><span className="grow"><span className="item-title">{b.name}</span>{bandSpecs(b) && <span className="item-sub num">{bandSpecs(b)}</span>}{b.id === start?.id && b.id === ex.startBand && <span className="item-sub start-band">радимо почати з неї</span>}</span>{b.id === load.bandId && <IconCheck />}
                   </button>
                 ))}
               </div>
@@ -244,7 +245,7 @@ function Wizard({ ex }: { ex: Exercise }) {
             ))}
           </>
         ) : ex.metric === 'seconds' ? <HoldTimer value={value} onChange={setValue} settings={data.settings} /> : (
-          <><p className="target">{kind === 'submax' ? 'Зупинись із запасом 2–3 повторення й введи кількість правильних повторень' : 'Виконай максимум якісних повторень із правильною технікою (без болю) і введи їх кількість'}</p><Stepper value={value} onChange={setValue} unit="повторень" /></>
+          <><p className="target">{kind === 'submax' ? 'Зупинись із запасом 2–3 повторення й введи кількість правильних повторень' : 'Виконай максимум якісних повторень із правильною технікою (без болю) і введи їх кількість'}</p><p className="callout">Ціль — важко за {ex.range[0]}–{ex.range[1]} повторень. Дійшов до {testCap(ex)} — зупинись і введи {testCap(ex)}: це залегко, далі візьмемо важче.</p><Stepper value={value} onChange={setValue} unit="повторень" /></>
         )}
         <p className="refs num">{reference ? `Довідка — минулого разу в тесті: ${fmtResult(reference)} (${fmtShort(reference.date)})` : 'З цим навантаженням тесту ще не було'}</p>
         <fieldset><legend className="t-label">Умови</legend>

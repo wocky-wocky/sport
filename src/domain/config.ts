@@ -5,8 +5,8 @@
 export const CONFIG = {
   calibration: {
     /** Частка максимуму для робочої цілі. Для субмаксимального тесту (зупинка із запасом) — вища. */
-    maxFraction: 0.7,
-    submaxFraction: 0.8,
+    maxFraction: 0.8,
+    submaxFraction: 0.9,
     holdFraction: 0.6,
     /** Зменшення цілі з кожним наступним підходом (накопичення втоми). */
     fatigueDropPerSet: 1,

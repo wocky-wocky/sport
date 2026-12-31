@@ -55,7 +55,8 @@ function workItem(data: AppData, ex: Exercise, s: ExerciseState, mode: 'full' | 
   let count = adaptation || adjust < 1 ? Math.min(ex.sets, CONFIG.adaptation.sets) : ex.sets
   if (mode === 'short') count = Math.min(count, T.shortSets)
   const floor = floorFor(ex)
-  const targets = s.targets.slice(0, count).map((t) => (adjust < 1 ? Math.max(Math.min(t, floor), Math.floor(t * adjust)) : t))
+  // програма могла звузити діапазон: збережена стара ціль не має перевищувати нову межу
+  const targets = s.targets.slice(0, count).map((t) => Math.min(t, ex.range[1])).map((t) => (adjust < 1 ? Math.max(Math.min(t, floor), Math.floor(t * adjust)) : t))
   const codes: ReasonCode[] = []
   if (gap > B.recalibrateAfterDays) codes.push('RETURN_RECALIBRATE')
   else if (gap > B.easeAfterDays) codes.push('RETURN_REDUCED')

@@ -49,8 +49,8 @@ async (page) => {
     await page.waitForTimeout(200)
   }
   await calibrate('pushup', 14, true)
-  await calibrate('band-row', 17, false)
-  await calibrate('band-curl', 16, false)
+  await calibrate('band-row', 14, false)
+  await calibrate('band-curl', 14, false)
   await page.goto(base + '/#/')
   const startBtn = /Почати тренування|Тренуватися зараз/
   await btn(startBtn).waitFor(); await shot('07-home-ready')

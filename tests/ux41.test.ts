@@ -16,7 +16,9 @@ import { getExercise, EXERCISES } from '../src/domain/catalog.ts'
 import { isSetupAllowed } from '../src/domain/availability.ts'
 import { buildPlan } from '../src/engine/planner.ts'
 import { bandRange, bandSpecs } from '../src/ui/format.ts'
-import { band, calibrate, calibrateDay } from './fixtures.ts'
+import { band, calibrate, calibrateDay, pinProgram } from './fixtures.ts'
+
+pinProgram()
 
 class Keys {
   map = new Map<string, string>()

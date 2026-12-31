@@ -4,7 +4,7 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import type { ActiveWorkout, AppData, ExerciseFeedback, Load } from '../domain/types.ts'
 import { guideFor, isComplete, otherSide, setupOf, SIDE } from '../domain/sides.ts'
 import { getExercise } from '../domain/catalog.ts'
-import { loadKey } from '../domain/load.ts'
+import { loadKey, testCap } from '../domain/load.ts'
 import { comparableMaxes, exclusionOf } from '../engine/calibration.ts'
 import { currentItem, elapsedSec, equipmentChange, isSided, isTimed, plannedSets, remainingSec, setKey, setsIn, sideOf, stepKey, targetOf } from '../workout/machine.ts'
 import { discardWorkout, dispatch, postponeCurrentTest, useWorkoutClock } from '../app/workoutController.ts'
@@ -183,7 +183,7 @@ function Preparation({ data, w, now }: { data: AppData; w: ActiveWorkout; now: n
         {side && <p className="sideline"><b>Спершу {SIDE[side].handAcc}.</b> {setupOf(ex, item.load)?.sideHint?.[side]}{test ? '' : ` План — ${targetOf(w)} на кожну.`}</p>}
       </div>
       {test
-        ? <p className="callout">{ex.metric === 'seconds' ? 'Коротке розминкове утримання, хвилина відпочинку — і тримай позу, поки вона правильна.' : '3–5 легких розминкових повторень, хвилина відпочинку — і стільки повторень із чистою технікою, скільки можеш.'} Без болю та примусу. Результат введеш сам.</p>
+        ? <p className="callout">{ex.metric === 'seconds' ? 'Коротке розминкове утримання, хвилина відпочинку — і тримай позу, поки вона правильна.' : '3–5 легких розминкових повторень, хвилина відпочинку — і стільки повторень із чистою технікою, скільки можеш. ' + `Дійшов до ${testCap(ex)} — зупинись: це залегко.`} Без болю та примусу. Результат введеш сам.</p>
         : <p className="cue">{guideFor(ex, item.load).cue}</p>}
       {item.reasons.filter((r) => !test && r.code !== 'ADAPTATION').map((r) => <p key={r.code} className="callout">{r.text}</p>)}
     </Layout>

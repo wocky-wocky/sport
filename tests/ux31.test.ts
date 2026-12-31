@@ -17,7 +17,9 @@ import { EXERCISES } from '../src/domain/catalog.ts'
 import { HIDDEN_OPTIONS, isLoadAllowed } from '../src/domain/availability.ts'
 import { stepLoad, suggestLoad } from '../src/domain/load.ts'
 import { buildPlan, nextTest } from '../src/engine/planner.ts'
-import { calibrate, calibrateDay, png, record, session, withBands } from './fixtures.ts'
+import { calibrate, calibrateDay, png, record, session, withBands, pinProgram } from './fixtures.ts'
+
+pinProgram()
 
 const D = '2026-03-02'
 class Keys implements KeyStore {

@@ -5,7 +5,9 @@ import { buildPlan } from '../src/engine/planner.ts'
 import { createWorkout, reduce, remainingSec, setKey, type WorkoutEvent } from '../src/workout/machine.ts'
 import { cuesFor } from '../src/workout/cues.ts'
 import { finalizeWorkout } from '../src/workout/finalize.ts'
-import { calibrate, play, withBands } from './fixtures.ts'
+import { calibrate, play, withBands, pinProgram } from './fixtures.ts'
+
+pinProgram()
 
 const T0 = Date.parse('2026-03-10T10:00:00Z')
 const data = () => calibrate(calibrate(withBands(), 'band-row', 18, '2026-03-02'), 'band-curl', 18, '2026-03-02')

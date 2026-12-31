@@ -2,6 +2,7 @@
 import type { ActiveWorkout, AppData, Band, CalibrationRecord, Day, ExerciseId, Load, TestType } from '../src/domain/types.ts'
 import { emptyData } from '../src/storage/schema.ts'
 import { getExercise, exercisesFor } from '../src/domain/catalog.ts'
+import { CONFIG } from '../src/domain/config.ts'
 import { suggestLoad } from '../src/domain/load.ts'
 import { applyCalibration } from '../src/engine/calibration.ts'
 import { createWorkout, reduce, currentItem, setKey, targetOf, isTimed, type WorkoutEvent } from '../src/workout/machine.ts'
@@ -9,6 +10,22 @@ import { finalizeWorkout } from '../src/workout/finalize.ts'
 import { buildPlan } from '../src/engine/planner.ts'
 import { fromDay } from '../src/domain/dates.ts'
 import { crc32, deflateSync } from 'node:zlib'
+
+/**
+ * Тести механізмів (ріст, полегшення, біль, перерви) не залежать від того, які числа має програма зараз,
+ * тому працюють із закріпленими. Справжня програма перевіряється в bands.test.ts — він цього не викликає.
+ */
+export function pinProgram() {
+  const ranges: Partial<Record<ExerciseId, [number, number]>> = {
+    pushup: [8, 15], 'band-row': [10, 15], 'band-press': [8, 12], 'band-pullapart': [12, 20], 'band-curl': [10, 15],
+    'band-triceps': [10, 15], 'band-squat': [10, 15], 'band-deadlift': [10, 15], 'band-calf-raise': [15, 25],
+  }
+  for (const [id, range] of Object.entries(ranges)) {
+    const ex = getExercise(id as ExerciseId)
+    ex.range = range; delete ex.startBand
+  }
+  Object.assign(CONFIG.calibration, { maxFraction: 0.7, submaxFraction: 0.8 })
+}
 
 export const band = (id: string, extra: Partial<Band> = {}): Band => ({
   id, name: `FIXTURE ${id}`, color: '#888888', maker: '', lengthCm: null, lengthKind: 'unknown', widthMm: null, thicknessMm: null,

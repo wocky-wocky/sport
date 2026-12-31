@@ -20,7 +20,9 @@ import { MemoryBackend } from '../src/storage/backend.ts'
 import { Repo, type KeyStore } from '../src/storage/repo.ts'
 import { buildBackup, parseBackup, restorePhotos } from '../src/storage/backup.ts'
 import { validateData } from '../src/storage/validate.ts'
-import { calibrate, calibrateDay, png, record, session, withBands } from './fixtures.ts'
+import { calibrate, calibrateDay, png, record, session, withBands, pinProgram } from './fixtures.ts'
+
+pinProgram()
 
 const D = '2026-03-02'
 const E = CONFIG.breaks.easeFactor

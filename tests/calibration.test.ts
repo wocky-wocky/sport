@@ -5,7 +5,9 @@ import { stepLoad, suggestLoad } from '../src/domain/load.ts'
 import { workingTargets } from '../src/engine/calibration.ts'
 import { buildPlan } from '../src/engine/planner.ts'
 import { emptyData } from '../src/storage/schema.ts'
-import { calibrate, record, withBands } from './fixtures.ts'
+import { calibrate, record, withBands, pinProgram } from './fixtures.ts'
+
+pinProgram()
 
 const pushup = getExercise('pushup'), row = getExercise('band-row'), plank = getExercise('plank')
 

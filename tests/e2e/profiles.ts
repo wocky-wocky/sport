@@ -22,9 +22,9 @@ export async function makeProfiles(): Promise<Record<string, string>> {
   const L = (bandId: string, setupId: string, variantId = 'band'): Load => ({ variantId, bandId, setupId })
   const bw = (variantId: string): Load => ({ variantId, bandId: null, setupId: 'none' })
   const PLAN = [
-    ['pushup', 14, bw('standard')], ['band-row', 16, L('t2', 'feet')], ['band-press', 13, L('t1', 'under-feet')],
-    ['band-pullapart', 20, L('t1', 'hands-wide')], ['band-curl', 15, L('t1', 'under-feet')], ['band-triceps', 15, L('t1', 'under-one-foot')],
-    ['band-squat', 17, L('t2', 'feet-shoulders')], ['band-deadlift', 17, L('t3', 'under-feet')], ['band-calf-raise', 25, bw('bodyweight')], ['plank', 50, bw('standard')],
+    ['pushup', 14, bw('standard')], ['band-row', 14, L('t2', 'feet')], ['band-press', 13, L('t1', 'under-feet')],
+    ['band-pullapart', 17, L('t1', 'hands-wide')], ['band-curl', 15, L('t1', 'under-feet')], ['band-triceps', 15, L('t1', 'under-one-foot')],
+    ['band-squat', 14, L('t2', 'feet-shoulders')], ['band-deadlift', 14, L('t3', 'under-feet')], ['band-calf-raise', 18, bw('bodyweight')], ['plank', 50, bw('standard')],
   ] as const
   const calibrated = (date: Day, d = base()) => PLAN.reduce((x, [id, v, load]) => calibrate(x, id, v, date, { load }), d)
   /** Поза адаптацією, недавно виконувались. */
@@ -38,7 +38,7 @@ export async function makeProfiles(): Promise<Record<string, string>> {
   for (let n = 34; n >= 1; n--) {
     const date = ago(n), type = ({ 1: 'upper', 2: 'lower', 4: 'upper', 5: 'lower' } as Record<number, DayType>)[weekday(date)]
     if (!type) continue
-    h = session(h, type, date, (t, w) => (w.plan.items[w.itemIndex].kind === 'test' ? (w.plan.items[w.itemIndex].exerciseId === 'plank' ? 55 : 17) : n === 17 ? Math.max(1, t! - 1) : t!), { id: `hist-${n}` })
+    h = session(h, type, date, (t, w) => (w.plan.items[w.itemIndex].kind === 'test' ? (w.plan.items[w.itemIndex].exerciseId === 'plank' ? 55 : 15) : n === 17 ? Math.max(1, t! - 1) : t!), { id: `hist-${n}` })
   }
   // правдоподібні тривалості: тестовий прогін виконує підходи миттєво
   out.history = {
@@ -52,9 +52,9 @@ export async function makeProfiles(): Promise<Record<string, string>> {
   out.upper = { ...seasoned(calibrated(ago(19)), ago(4)), history: [marker('lower', ago(2))] }
 
   let r = seasoned(calibrated(ago(12)), ago(11))
-  r = calibrate(r, 'band-row', 18, ago(12), { load: L('t1', 'feet') })
+  r = calibrate(r, 'band-row', 15, ago(12), { load: L('t1', 'feet') })
   r = seasoned(r, ago(11))
-  const top = (t: number | null, w: { itemIndex: number; plan: { items: { exerciseId: string }[] } }) => (w.plan.items[w.itemIndex].exerciseId === 'band-row' ? 15 : t!)
+  const top = (t: number | null, w: { itemIndex: number; plan: { items: { exerciseId: string }[] } }) => (w.plan.items[w.itemIndex].exerciseId === 'band-row' ? 12 : t!)
   r = session(r, 'upper', ago(6), top, { id: 'demo-top-1' })
   r = session(r, 'upper', ago(3), top, { id: 'demo-top-2' })
   out.heavier = { ...r, history: [...r.history, marker('lower', ago(2))] }

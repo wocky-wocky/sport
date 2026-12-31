@@ -6,7 +6,9 @@ import { CONFIG } from '../src/domain/config.ts'
 import { addDays } from '../src/domain/dates.ts'
 import { canReassess, finalizeWorkout, reassess } from '../src/workout/finalize.ts'
 import { createWorkout } from '../src/workout/machine.ts'
-import { at, calibrate, calibrateDay, play, session, withBands } from './fixtures.ts'
+import { at, calibrate, calibrateDay, play, session, withBands, pinProgram } from './fixtures.ts'
+
+pinProgram()
 
 const D = '2026-03-02'
 /** Стан після адаптації, щоб перевіряти повний обсяг. */

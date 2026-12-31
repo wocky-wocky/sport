@@ -126,7 +126,7 @@ expect.ux4 = {
 expect.ux41 = {
   'чистий запуск: чотири резинки з діапазоном і шириною, додавання не вимагається': (r) => { const f = r.first; return f.home.calibrate === 1 && f.home.add === 0 && f.rows.join('|') === 'Червона|7–16 кг · 13 мм|Чорна|11–30 кг · 22 мм|Фіолетова|16–45 кг · 32 мм|Зелена|25–65 кг · 45 мм' },
   'кнопка «Додати резинку» лише в налаштуваннях обладнання': (r) => r.first.addInEquipment === 1 && r.first.addInCalibration === 0 && r.first.home.add === 0 && r.first.viaSettings === 1,
-  'калібрування: пропонується найлегша, є ручна заміна, діапазони видно': (r) => r.calibration.preselected === 'Червона' && r.calibration.specs === 4 && r.calibration.saved.every((b) => b === 'pb-22-black'),
+  'калібрування: пропонується рекомендована для вправи, є ручна заміна, діапазони видно': (r) => r.calibration.preselected === 'Зелена' && r.calibration.specs === 4 && r.calibration.saved.every((b) => b === 'pb-22-black'),
   'тренування: резинка, колір і заявлений опір на підготовці та підході': (r) => { const w = r.workout; return [w.preparation, w.active].every((s) => /Чорна/.test(s.text) && /Заявлений опір 11–30 кг/.test(s.text) && s.color === 'rgb(17, 17, 17)') },
   'редагування, вимкнення й видалення переживають перезапуск': (r) => r.edit.after.join() === 'pb-13-red:Червона моя:available,pb-22-black:Чорна:available,pb-45-green:Зелена:unavailable',
   'експорт та імпорт переносять каталог без дублікатів': (r) => r.transfer.same && r.transfer.twice === 3,

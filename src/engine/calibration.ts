@@ -2,7 +2,7 @@
 import type { AppData, CalibrationRecord, Decision, Exercise, ExerciseState, ReasonCode, Technique, TestType } from '../domain/types.ts'
 import { CONFIG } from '../domain/config.ts'
 import { getExercise } from '../domain/catalog.ts'
-import { isHarder, isLoadAvailable, loadKey, stepLoad } from '../domain/load.ts'
+import { harderAfter, isHarder, isLoadAvailable, loadKey, stepLoad } from '../domain/load.ts'
 import { isLoadAllowed } from '../domain/availability.ts'
 import { addDays } from '../domain/dates.ts'
 import { isComplete, isUnilateral } from '../domain/sides.ts'
@@ -204,7 +204,7 @@ export function applyCalibration(data: AppData, record: CalibrationRecord): AppD
   if (calc.fit === 'too-easy') {
     // щойно спустилися з важчого — не пропонуємо одразу повертатися
     const cameDown = changesLoad && !goingUp && !changesSides
-    const next = suitable && !cameDown ? stepLoad(ex, record.load, data.bands, 'heavier') : null
+    const next = suitable && !cameDown ? harderAfter(ex, record.load, data.bands, record.value) : null
     if (next) pendingTest = { load: next, reason: 'heavier' }
     say(next ? 'CALIBRATION_TOO_EASY' : suitable && !cameDown ? 'NO_HEAVIER_AVAILABLE' : 'TARGET_AT_TOP')
   } else if (calc.fit === 'too-hard') {

@@ -19,6 +19,12 @@ export function isLoadAvailable(ex: Exercise, load: Load, bands: Band[]) {
 
 const usable = (bands: Band[]) => bands.filter(isUsableBand)
 
+/** Резинка для старту: рекомендована для вправи; якщо її немає — найближча легша, інакше найлегша доступна. */
+export function startBandFor(ex: Exercise, bands: Band[]): Band | undefined {
+  for (let i = bands.findIndex((b) => b.id === ex.startBand); i >= 0; i--) if (isUsableBand(bands[i])) return bands[i]
+  return usable(bands)[0]
+}
+
 /**
  * Наступний щабель складності: спочатку важча резинка (той самий варіант і спосіб),
  * якщо такої немає — важчий варіант.
@@ -39,10 +45,24 @@ export function stepLoad(ex: Exercise, load: Load, bands: Band[], dir: 'heavier'
     const next = ex.variants[i]
     if (!isVariantAllowed(ex, next)) continue
     if (!next.usesBand) return { variantId: next.id, bandId: null, setupId: 'none' }
-    const band = dir === 'heavier' ? list[0] : list[list.length - 1]
+    const band = dir === 'heavier' ? startBandFor(ex, bands) : list[list.length - 1]
     if (band) return { variantId: next.id, bandId: band.id, setupId: allowedSetups(ex, next)[0].id }
   }
   return null
+}
+
+/** На скількох повтореннях зупиняти тест: далі він лише забирає час, навантаження вже замале. */
+export const testCap = (ex: Exercise) => ex.range[1] * 2
+
+/**
+ * Що пробувати після надто легкого тесту. Зазвичай наступний щабель; якщо повторень було значно забагато —
+ * через один: пропускаємо варіант із власною вагою (від 2 меж діапазону) чи резинку (від 4).
+ */
+export function harderAfter(ex: Exercise, load: Load, bands: Band[], value: number): Load | null {
+  const next = stepLoad(ex, load, bands, 'heavier')
+  if (!next || ex.metric === 'seconds') return next
+  const far = next.bandId ? !!load.bandId && value >= ex.range[1] * 4 : value >= testCap(ex)
+  return (far && stepLoad(ex, next, bands, 'heavier')) || next
 }
 
 /**
@@ -57,14 +77,14 @@ export function isHarder(ex: Exercise, from: Load, to: Load, bands: Band[]) {
   return b(to) > b(from)
 }
 
-/** Консервативна стартова пропозиція: типовий (доступний) варіант і найлегша доступна резинка. */
+/** Стартова пропозиція: типовий (доступний) варіант і рекомендована для вправи резинка. */
 export function suggestLoad(ex: Exercise, bands: Band[]): Load | null {
   const allowed = allowedVariants(ex)
   const def = allowed.find((v) => v.id === ex.defaultVariant) ?? allowed[0]
   if (!def) return null
   const bodyweight = (id: string): Load => ({ variantId: id, bandId: null, setupId: 'none' })
   if (!def.usesBand) return bodyweight(def.id)
-  const band = usable(bands)[0]
+  const band = startBandFor(ex, bands)
   if (!band) {
     const bw = allowed.find((v) => !v.usesBand)
     return bw ? bodyweight(bw.id) : null
